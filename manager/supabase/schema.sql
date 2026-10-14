@@ -1,0 +1,60 @@
+-- Managerial Response Exercise Schema
+-- Run in the Supabase SQL Editor
+
+-- 1. Table public.profiles (SHARED by all 9 tools, one row per user ever)
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  full_name text not null,
+  email text not null,
+  phone text not null,
+  organization text not null,
+  designation text not null,
+  address text not null,
+  consent_at timestamptz not null,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- 2. Table public.assessment_manager
+create table if not exists public.assessment_manager (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  tool_slug text not null default 'manager',
+  status text not null default 'not_started' check (status in ('not_started', 'in_progress', 'completed', 'expired')),
+  terms_accepted_at timestamptz not null,
+  started_at timestamptz,
+  completed_at timestamptz,
+  answers jsonb not null default '{}'::jsonb,
+  scores jsonb,
+  dominant_styles text[],
+  reflections jsonb,
+  created_at timestamptz default now(),
+  updated_at timestamptz default now()
+);
+
+-- Index on (user_id, created_at desc)
+create index if not exists idx_assessment_manager_user_created 
+  on public.assessment_manager (user_id, created_at desc);
+
+-- 3. Row Level Security (RLS)
+alter table public.profiles enable row level security;
+alter table public.assessment_manager enable row level security;
+
+-- Drop existing policies if re-running
+drop policy if exists "Users can view their own profile" on public.profiles;
+drop policy if exists "Users can view their own assessments" on public.assessment_manager;
+
+-- Logged-in users may ONLY SELECT their own rows.
+-- NO insert/update/delete policies for authenticated users.
+-- All writes go through Next.js route handlers / server actions via the admin (service role) client.
+create policy "Users can view their own profile" 
+  on public.profiles 
+  for select 
+  to authenticated 
+  using (id = auth.uid());
+
+create policy "Users can view their own assessments" 
+  on public.assessment_manager 
+  for select 
+  to authenticated 
+  using (user_id = auth.uid());

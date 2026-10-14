@@ -1,0 +1,81 @@
+.container {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  padding: 20px 32px;
+  max-width: 900px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  justify-content: center;
+  padding: 20px 16px 60px;
+}
+
+.card {
+  max-width: 760px;
+  width: 100%;
+  padding: 44px;
+}
+
+.badge {
+  display: inline-block;
+  font-family: var(--font-data);
+  font-size: 11px;
+  color: var(--color-indigo);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 12px;
+}
+
+.title {
+  font-family: var(--font-heading);
+  font-size: 30px;
+  color: var(--color-indigo);
+  margin-bottom: 8px;
+}
+
+.effective {
+  font-size: 13px;
+  color: var(--color-ink-muted);
+  margin-bottom: 30px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  line-height: 1.65;
+  color: var(--color-ink);
+  font-size: 15px;
+}
+
+.content h2 {
+  font-size: 17px;
+  color: var(--color-indigo);
+  margin-bottom: 8px;
+}
+
+.address {
+  font-style: normal;
+  margin-top: 8px;
+  padding: 12px 16px;
+  background-color: #F8FAFD;
+  border-left: 3px solid var(--color-indigo);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.footerLink {
+  margin-top: 36px;
+  padding-top: 24px;
+  border-top: 1px solid var(--color-border);
+}

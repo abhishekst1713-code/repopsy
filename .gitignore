@@ -1,0 +1,13 @@
+# psy_tool - files that must never be pushed
+**/node_modules/
+**/.next/
+**/.env
+**/.env.local
+**/.env.*.local
+**/_reference/
+**/*php_errorlog*
+**/*.log
+.DS_Store
+Thumbs.db
+influencing - Copy/
+negotiation/

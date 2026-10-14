@@ -1,0 +1,57 @@
+"use server";
+
+import { createClient } from "@/lib/supabase/server";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { redirect } from "next/navigation";
+import { getEffectiveStatus } from "@/lib/attemptStatus";
+
+export async function acceptTermsAndCreateAssessment() {
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/");
+  }
+
+  const adminClient = createAdminClient();
+
+  // If user already has an open attempt, do not create a duplicate row
+  const { data: openAttempts } = await adminClient
+    .from("assessment_influencing")
+    .select("id, status, started_at")
+    .eq("user_id", user.id)
+    .in("status", ["not_started", "in_progress"])
+    .order("created_at", { ascending: false });
+
+  if (openAttempts && openAttempts.length > 0) {
+    const existing = openAttempts.find((a) => {
+      const eff = getEffectiveStatus(a);
+      return eff === "not_started" || eff === "in_progress";
+    });
+
+    if (existing) {
+      redirect(`/test/${existing.id}?existing=true`);
+    }
+  }
+
+  const { data, error } = await adminClient
+    .from("assessment_influencing")
+    .insert({
+      user_id: user.id,
+      tool_slug: "influencing",
+      status: "not_started",
+      terms_accepted_at: new Date().toISOString(),
+      answers: { I: [], II: [] },
+    })
+    .select("id")
+    .single();
+
+  if (error || !data) {
+    console.error("Failed to create exercise:", error);
+    throw new Error(error?.message || "Failed to create exercise");
+  }
+
+  redirect(`/test/${data.id}`);
+}

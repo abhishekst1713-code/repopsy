@@ -1,0 +1,202 @@
+.pageContainer {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* 8-GAUGE INSTRUMENT CARD */
+.instrumentCard {
+  background-color: rgba(10, 22, 40, 0.7);
+  border: 1.5px solid rgba(59, 130, 246, 0.25);
+  border-radius: 14px;
+  padding: 32px 28px;
+}
+
+.gaugesContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.scaleHeader {
+  display: flex;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.scaleAxis {
+  flex: 1;
+  position: relative;
+  height: 20px;
+  margin: 0 16px;
+}
+
+.scaleNum {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 11px;
+  color: #798bb7;
+}
+
+.scaleZero {
+  color: var(--b400);
+  font-weight: 700;
+}
+
+.groupBlock {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.groupTitle {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--b300);
+  margin-bottom: 4px;
+}
+
+.groupGauges {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gaugeRow {
+  display: flex;
+  align-items: center;
+  height: 38px;
+}
+
+.gaugeLabelCol {
+  width: 180px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.styleName {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: #c8d3ee;
+}
+
+.dominantStyleName {
+  color: var(--b300);
+  font-weight: 700;
+}
+
+.dominantTag {
+  font-size: 9px;
+  text-transform: uppercase;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: rgba(59, 130, 246, 0.2);
+  color: var(--b300);
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+}
+
+.gaugeTrackContainer {
+  flex: 1;
+  margin: 0 16px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+}
+
+.gaugeTrack {
+  position: relative;
+  width: 100%;
+  height: 14px;
+  background-color: rgba(255, 255, 255, 0.08);
+  border-radius: 3px;
+}
+
+.tick {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: rgba(255, 255, 255, 0.12);
+  transform: translateX(-50%);
+}
+
+.zeroTick {
+  background-color: var(--b400);
+  opacity: 0.8;
+  width: 2px;
+}
+
+.zeroLine {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  background-color: var(--b400);
+  transform: translateX(-50%);
+  z-index: 2;
+}
+
+.gaugeBar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 2px;
+  z-index: 1;
+  transform-origin: left center;
+  animation: fillFromZero 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes fillFromZero {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gaugeBar {
+    animation: none !important;
+  }
+}
+
+.regularBar {
+  background-color: #3b5998;
+}
+
+.dominantBar {
+  background-color: var(--b500);
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+}
+
+.gaugeScoreCol {
+  width: 48px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.scoreNumber {
+  font-size: 14px;
+  font-weight: 700;
+  color: #c8d3ee;
+}
+
+.dominantScore {
+  color: var(--b300);
+}
+
+@media (max-width: 640px) {
+  .gaugeLabelCol {
+    width: 120px;
+  }
+
+  .styleName {
+    font-size: 12px;
+  }
+}
