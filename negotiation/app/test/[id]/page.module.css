@@ -1,0 +1,645 @@
+.testContainer {
+  --ink: #0a1628;
+  --color-ink: #0a1628;
+  --color-ink-muted: #64748b;
+  --color-indigo: #1d4ed8;
+  --card-bg: #ffffff;
+  --surface: #f8fafc;
+  --border: #cbd5e1;
+
+  position: relative;
+  z-index: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface, #f8fafc);
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .testContainer {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+  }
+}
+
+.mainLayout {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  gap: 24px;
+  max-width: 1200px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 20px 24px 24px;
+  min-height: 0;
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 900px) {
+  .mainLayout {
+    flex-direction: column;
+    padding: 16px;
+    height: auto;
+  }
+}
+
+/* ============================================================
+   LEFT CARD (Situation & Options)
+   ============================================================ */
+.situationCard {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 28px 32px;
+  box-shadow: 0 4px 24px rgba(6, 18, 40, 0.05);
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 600px) {
+  .situationCard {
+    padding: 20px 18px;
+  }
+}
+
+.situationHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.situationBadge {
+  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #dbeafe;
+  padding: 4px 10px;
+  border-radius: 6px;
+  display: inline-block;
+}
+
+.keyboardHint {
+  font-size: 12px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.keyKbd {
+  font-family: var(--font-data, monospace);
+  font-size: 11px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 1px 6px;
+  color: #334155;
+  font-weight: 600;
+}
+
+.situationText {
+  font-size: 17px;
+  line-height: 1.6;
+  color: #0a1628;
+  font-weight: 500;
+  margin-bottom: 22px;
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Options area taking natural height, scrolling inside the card only if needed */
+.optionsScrollArea {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 6px;
+  margin-bottom: 20px;
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Custom scrollbar for options area */
+.optionsScrollArea::-webkit-scrollbar {
+  width: 6px;
+}
+.optionsScrollArea::-webkit-scrollbar-track {
+  background: #f1f5f9;
+  border-radius: 3px;
+}
+.optionsScrollArea::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+
+.optionCard {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 16px 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.15s ease;
+  font-family: inherit;
+  outline: none;
+  opacity: 1;
+  visibility: visible;
+}
+
+.optionCard:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+  transform: translateY(-1px);
+}
+
+.optionCard:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+}
+
+.optionCardSelected {
+  border-color: #1d4ed8 !important;
+  background: #eff6ff !important;
+  box-shadow: 0 0 0 1px #1d4ed8, 0 4px 12px rgba(29, 78, 216, 0.08);
+}
+
+.optionLetterBadge {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.optionCard:hover .optionLetterBadge {
+  background: #dbeafe;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.optionCardSelected .optionLetterBadge {
+  background: #1d4ed8;
+  color: #ffffff;
+  border-color: #1d4ed8;
+}
+
+.optionCardText {
+  flex: 1;
+  font-size: 15px;
+  line-height: 1.55;
+  color: #0a1628;
+  opacity: 1;
+  visibility: visible;
+}
+
+.optionCardSelected .optionCardText {
+  color: #1e3a8a;
+  font-weight: 500;
+}
+
+/* Card bottom navigation */
+.cardFooter {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 18px;
+  border-top: 1px solid #cbd5e1;
+  margin-top: auto;
+  gap: 16px;
+  flex-wrap: wrap;
+  opacity: 1;
+  visibility: visible;
+}
+
+.navButtonsGroup {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 10px;
+}
+
+.statusNotice {
+  font-size: 12.5px;
+  color: #64748b;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.statusNoticeSuccess {
+  color: #059669;
+}
+
+.statusNoticeError {
+  color: #dc2626;
+  font-weight: 500;
+}
+
+/* ============================================================
+   RIGHT SIDEBAR (Sticky 320px)
+   ============================================================ */
+.sidebarSticky {
+  position: relative;
+  z-index: 1;
+  width: 320px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 900px) {
+  .sidebarSticky {
+    width: 100%;
+  }
+}
+
+.sidebarCard {
+  position: relative;
+  z-index: 1;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow: 0 4px 24px rgba(6, 18, 40, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Timer */
+.timerBox {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(135deg, #0d2b52 0%, #1a6fc4 100%);
+  border-radius: 12px;
+  padding: 16px;
+  color: #ffffff;
+  text-align: center;
+  box-shadow: 0 4px 16px rgba(13, 43, 82, 0.2);
+  opacity: 1;
+  visibility: visible;
+}
+
+.timerLabel {
+  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: #93c5fd;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+.timerValue {
+  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #ffffff;
+}
+
+.timerRed {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%) !important;
+  animation: timerPulse 1s infinite;
+}
+
+@keyframes timerPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(220, 38, 38, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(220, 38, 38, 0.15);
+  }
+}
+
+/* Progress */
+.progressSection {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.progressLabelRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  color: #0a1628;
+  font-weight: 600;
+}
+
+.progressBarTrack {
+  width: 100%;
+  height: 7px;
+  background: #e2e8f0;
+  border-radius: 4px;
+  overflow: hidden;
+}
+
+.progressBarFill {
+  height: 100%;
+  background: linear-gradient(90deg, #2563eb, #1d4ed8);
+  border-radius: 4px;
+  transition: width 0.3s ease;
+}
+
+/* Navigator 12 cells (4x3 grid) */
+.navigatorGrid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.navCell {
+  position: relative;
+  z-index: 1;
+  aspect-ratio: 1;
+  border-radius: 8px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  font-family: var(--font-data, "IBM Plex Mono", monospace);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease;
+  opacity: 1;
+  visibility: visible;
+}
+
+.navCell:hover {
+  border-color: #93c5fd;
+  background: #f8fafc;
+}
+
+.navCellAnswered {
+  background: #eff6ff;
+  border-color: #93c5fd;
+  color: #1d4ed8;
+  font-weight: 700;
+}
+
+.navCellCurrent {
+  border-color: #1d4ed8 !important;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.25);
+  font-weight: 700;
+  color: #1d4ed8;
+}
+
+.navCellCurrent.navCellAnswered {
+  background: #1d4ed8;
+  color: #ffffff;
+}
+
+/* Legend */
+.legendRow {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+  font-size: 11px;
+  color: #64748b;
+  opacity: 1;
+  visibility: visible;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legendDotCurrent {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1.5px solid #1d4ed8;
+  background: transparent;
+}
+
+.legendDotAnswered {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  background: #1d4ed8;
+}
+
+.legendDotEmpty {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1.5px solid #cbd5e1;
+  background: #ffffff;
+}
+
+/* Submit CTA button */
+.submitBtn {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  padding: 14px 20px;
+  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%);
+  color: #ffffff;
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 4px 14px rgba(29, 78, 216, 0.25);
+  opacity: 1;
+  visibility: visible;
+}
+
+.submitBtn:hover:not(:disabled) {
+  background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(29, 78, 216, 0.35);
+}
+
+.submitBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* ============================================================
+   INSTRUCTIONS SCREEN
+   ============================================================ */
+.instructionsContainer {
+  position: relative;
+  z-index: 1;
+  min-height: calc(100vh - 64px);
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.instructionsCard {
+  position: relative;
+  z-index: 1;
+  max-width: 640px;
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 20px;
+  padding: 40px;
+  box-shadow: 0 12px 36px rgba(6, 18, 40, 0.08);
+  opacity: 1;
+  visibility: visible;
+}
+
+@media (max-width: 600px) {
+  .instructionsCard {
+    padding: 24px;
+  }
+}
+
+.instructionsTitle {
+  font-family: var(--font-heading, "Playfair Display", serif);
+  font-size: 30px;
+  font-weight: 700;
+  color: #0d2b52;
+  margin-top: 10px;
+  margin-bottom: 20px;
+}
+
+.instructionsList {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  margin-bottom: 32px;
+}
+
+.instructionItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: #334155;
+}
+
+.instructionIcon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+/* ============================================================
+   EXPIRED SCREEN
+   ============================================================ */
+.expiredContainer {
+  position: relative;
+  z-index: 1;
+  min-height: calc(100vh - 64px);
+  display: grid;
+  place-items: center;
+  padding: 32px 20px;
+  opacity: 1;
+  visibility: visible;
+}
+
+.expiredCard {
+  position: relative;
+  z-index: 1;
+  max-width: 520px;
+  width: 100%;
+  background: #ffffff;
+  border: 1.5px solid #fecdd3;
+  border-radius: 20px;
+  padding: 40px;
+  text-align: center;
+  box-shadow: 0 12px 36px rgba(190, 18, 60, 0.08);
+  opacity: 1;
+  visibility: visible;
+}
+
+.expiredIcon {
+  font-size: 48px;
+  margin-bottom: 16px;
+}
+
+.expiredTitle {
+  font-family: var(--font-heading, "Playfair Display", serif);
+  font-size: 26px;
+  color: #be123c;
+  margin-bottom: 12px;
+  font-weight: 700;
+}
+
+.expiredText {
+  font-size: 14px;
+  color: #64748b;
+  line-height: 1.6;
+  margin-bottom: 24px;
+}
