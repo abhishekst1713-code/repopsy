@@ -1,0 +1,201 @@
+.header {
+  height: 56px;
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  width: 100%;
+  background: rgba(10, 22, 40, 0.95);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom: 1.5px solid rgba(255, 255, 255, 0.14);
+}
+
+.container {
+  width: 100%;
+  padding: 0 24px;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.brandLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.logoPill {
+  background: #ffffff;
+  border-radius: 9999px;
+  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  flex-shrink: 0;
+}
+
+.toolName {
+  font-size: 14px;
+  font-weight: 600;
+  color: #ffffff;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.rightGroup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.extraContainer {
+  display: flex;
+  align-items: center;
+}
+
+.dropdownWrapper {
+  position: relative;
+}
+
+.userButton {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  padding: 4px 10px 4px 4px;
+  border-radius: 20px;
+  cursor: pointer;
+  color: #ffffff;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.userButton:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.avatarCircle {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #1a56db, #3b82f6);
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 11px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.firstNameText {
+  font-size: 13px;
+  font-weight: 600;
+  color: #ffffff;
+}
+
+.chevron {
+  transition: transform 0.18s;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.chevronOpen {
+  transform: rotate(180deg);
+}
+
+.menuPanel {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  background: #ffffff;
+  border: 1px solid var(--border-strong, rgba(17, 68, 160, 0.14));
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(6, 18, 40, 0.24);
+  min-width: 220px;
+  padding: 8px 0;
+  z-index: 1000;
+}
+
+.menuUserInfo {
+  padding: 6px 16px 8px;
+}
+
+.menuUserName {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--b900, #061228);
+}
+
+.menuUserEmail {
+  font-family: 'Inter', sans-serif;
+  font-size: 11.5px;
+  color: #64748b;
+  margin-top: 2px;
+  word-break: break-all;
+}
+
+.menuDivider {
+  height: 1px;
+  background: var(--border, rgba(17, 68, 160, 0.14));
+  margin: 4px 0;
+}
+
+.signOutItem {
+  width: 100%;
+  text-align: left;
+  padding: 8px 16px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #dc2626;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+  display: block;
+  font-family: 'Inter', sans-serif;
+}
+
+.signOutItem:hover {
+  background: #fef2f2;
+}
+
+.aboutBtn {
+  width: 40px;
+  height: 40px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+  flex-shrink: 0;
+}
+
+.aboutBtn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.35);
+}
+
+@media (max-width: 540px) {
+  .firstNameText {
+    display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .toolName {
+    display: none;
+  }
+  .container {
+    padding: 0 12px;
+  }
+}
