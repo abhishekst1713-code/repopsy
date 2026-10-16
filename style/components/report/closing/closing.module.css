@@ -1,0 +1,256 @@
+/* SHARED CLOSING PAGE STYLES — identical across all 9 psychometric tools. Do not edit; copy from the reference tool only. */
+
+.page {
+  width: 794px;
+  height: 1123px;
+  background-color: #ffffff;
+  background: #ffffff;
+  box-shadow: 0 8px 40px rgba(15, 30, 60, 0.12);
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Inter', sans-serif;
+  color: #1e293b;
+}
+
+.pageInner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.pageHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+}
+
+.pageHeaderTitle {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--b500, #1a56db);
+}
+
+.eyebrow {
+  font-family: var(--font-data, 'IBM Plex Mono', monospace);
+}
+
+.pageFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+  padding-top: 8px;
+  border-top: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+}
+
+.pageFooterNum {
+  font-family: var(--font-data, 'IBM Plex Mono', monospace);
+}
+
+/* DISCLAIMER PAGE */
+.termsCardsWrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+.termsCardRow {
+  display: flex;
+  gap: 14px;
+  padding: 14px 18px;
+  background: #f8fafc;
+  border: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.termsIcon {
+  width: 36px;
+  height: 36px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.termsBody {
+  flex: 1;
+}
+
+.termsTitle {
+  font-size: 14.5px;
+  font-weight: 700;
+  color: var(--b900, #061228);
+  margin-bottom: 4px;
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.termsText {
+  font-size: 11px;
+  color: #334155;
+  line-height: 1.68;
+}
+
+.termsText p {
+  margin: 0 0 6px 0;
+}
+
+.termsText p:last-child {
+  margin-bottom: 0;
+}
+
+/* ABOUT INFOPACE PAGE */
+.aboutTopContent {
+  padding: 40px 56px 0;
+  flex-shrink: 0;
+  background-color: #ffffff;
+}
+
+.pageHeading {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 700;
+  color: #061228;
+}
+
+.aboutIntroText {
+  font-size: 11px;
+  color: #334155;
+  line-height: 1.65;
+  margin-bottom: 12px;
+}
+
+.aboutIntroText p {
+  margin: 0 0 8px 0;
+}
+
+.aboutIntroText p:last-child {
+  margin-bottom: 0;
+}
+
+.aboutSectionTitle {
+  font-size: 9px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.servicesGrid {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 12px;
+}
+
+.serviceCol {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.serviceItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 9.5px;
+  color: #334155;
+  line-height: 1.35;
+}
+
+.serviceDot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--b500, #1a56db);
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+.chipsWrapper {
+  margin-bottom: 12px;
+}
+
+.chip {
+  display: inline-block;
+  font-size: 9px;
+  color: var(--b500, #1a56db);
+  background: var(--b50, #eff6ff);
+  border: 1px solid var(--b200, #bfdbfe);
+  border-radius: 14px;
+  padding: 2px 7px;
+  margin: 0 4px 4px 0;
+}
+
+.statsRow {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.statBox {
+  flex: 1;
+  border: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #f8faff;
+}
+
+.statNumber {
+  font-weight: 800;
+  font-size: 20px;
+  color: var(--b500, #1a56db);
+  font-family: var(--font-data, 'IBM Plex Mono', monospace);
+}
+
+.statLabel {
+  font-size: 9px;
+  color: #64748b;
+  margin-top: 2px;
+  line-height: 1.4;
+}
+
+.buildingPhotoBand {
+  flex: 1;
+  min-height: 220px;
+  width: 100%;
+  position: relative;
+  overflow: hidden;
+  display: block;
+  margin-top: 14px;
+  background-color: #ffffff;
+}
+
+.buildingPhotoImg {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.aboutPageFooter {
+  padding: 10px 56px 14px;
+  background: #ffffff;
+  border-top: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 9.5px;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
