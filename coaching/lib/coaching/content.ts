@@ -90,3 +90,84 @@ export const LEARNING_SECTIONS: { key: "lp" | "kd" | "sd"; step: string | null; 
 ];
 
 export const TEXT_MAX_LENGTH = 2000;
+
+// Pre-phase instruction screens. New content (not part of the original tool),
+// written to orient participants before each phase — purpose, exact task, and
+// what to expect — rather than relying on the short in-board instruction line.
+export type GuideKey = "phase1" | "phase2" | "cases" | "learning";
+
+export interface PhaseGuideContent {
+  eyebrow: string;
+  title: string;
+  purpose: string;
+  whatYoullDo: string[];
+  goodToKnow: string[];
+  cta: string;
+}
+
+export const PHASE_GUIDES: Record<GuideKey, PhaseGuideContent> = {
+  phase1: {
+    eyebrow: "Before You Begin · Phase 1",
+    title: "Telling",
+    purpose:
+      'This phase measures how you perform a search task entirely on your own, with no guidance or feedback along the way — the "Telling" condition in this exercise.',
+    whatYoullDo: [
+      "A board will appear with 60 numbered circles scattered across fixed positions.",
+      "Locate and click the numbers in strict ascending order, starting at 1 and ending at 60.",
+      "No number is highlighted or hinted at any point — you have to search for each one yourself.",
+      "Only the correct next number responds to a click; clicking out of sequence does nothing.",
+    ],
+    goodToKnow: [
+      'A single 15-minute timer governs Phase 1 and Phase 2 together. It starts the moment you click "Start Phase 1" below and will not pause once begun.',
+      "There's no reward for rushing — work at the pace that feels natural. What matters is how this experience compares to Phase 2.",
+    ],
+    cta: "I'm ready — Start Phase 1",
+  },
+  phase2: {
+    eyebrow: "Before You Begin · Phase 2",
+    title: "Coaching",
+    purpose:
+      'This phase repeats the identical search task, but this time with guidance provided at every step — the "Coaching" condition. The comparison between your two times is the point of the exercise.',
+    whatYoullDo: [
+      "The same 60 numbers appear in the exact same positions as Phase 1.",
+      "The number you need to click next will pulse on the board, so you always know where to look.",
+      "Click the numbers in order, 1 through 60, exactly as before.",
+    ],
+    goodToKnow: [
+      "Your shared timer is already running and carries over from Phase 1 — it does not reset.",
+      "Notice how the guidance changes your pace, effort, and confidence compared to Phase 1. You'll be asked to reflect on this shortly.",
+    ],
+    cta: "I'm ready — Start Phase 2",
+  },
+  cases: {
+    eyebrow: "Before You Begin · Case Studies",
+    title: "Applying the Distinction",
+    purpose:
+      "Having just experienced both approaches firsthand, you'll now apply the same judgment to realistic workplace situations — deciding when a leader should coach, counsel, or do both.",
+    whatYoullDo: [
+      "Review five short case studies, each describing an employee in a specific situation.",
+      "For each case, decide whether it calls for Coaching (building skill, confidence, or potential), Counseling (addressing a performance, conduct, or personal issue), or Both.",
+      "Write a brief justification for your choice — this is required before you can move on.",
+    ],
+    goodToKnow: [
+      "There's no single correct answer for every case; what's being assessed is the clarity of your reasoning, not just the label you pick.",
+      "Your responses are saved automatically as you type.",
+    ],
+    cta: "Begin Case Studies",
+  },
+  learning: {
+    eyebrow: "Before You Begin · My Learning",
+    title: "Consolidating the Experience",
+    purpose:
+      "Reflection is what turns an experience into lasting change. This final step asks you to translate what Phase 1, Phase 2, and the case studies revealed about telling versus coaching into specific, actionable takeaways.",
+    whatYoullDo: [
+      "Complete three short sections: your key learning points, what you want to keep doing, and what you want to stop doing.",
+      "Provide up to three responses in each section — all three are required to submit.",
+    ],
+    goodToKnow: [
+      'Be specific and action-oriented. "Ask more questions before giving answers" is more useful than "be a better coach."',
+      "Once you submit, your responses are final and you'll be taken straight to your results.",
+    ],
+    cta: "Continue to My Learning",
+  },
+};

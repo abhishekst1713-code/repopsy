@@ -18,6 +18,8 @@ import {
   LEARNING_INTRO_NOTE,
   LEARNING_SECTIONS,
   TEXT_MAX_LENGTH,
+  PHASE_GUIDES,
+  PhaseGuideContent,
 } from "@/lib/coaching/content";
 import {
   COACHING_PHASE_TIME_LIMIT_SECONDS,
@@ -35,7 +37,16 @@ interface TestClientProps {
   isExisting?: boolean;
 }
 
-type ScreenType = "intro" | "phase1" | "phase2" | "cases" | "learning";
+type ScreenType =
+  | "intro"
+  | "phase1-guide"
+  | "phase1"
+  | "phase2-guide"
+  | "phase2"
+  | "cases-guide"
+  | "cases"
+  | "learning-guide"
+  | "learning";
 
 function fmtTimer(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -253,7 +264,11 @@ export function TestClient({
       if (left <= 0) {
         clearInterval(interval);
         setTimerExpired(true);
-        if (currentScreen === "phase1" || currentScreen === "phase2") {
+        if (
+          currentScreen === "phase1" ||
+          currentScreen === "phase2" ||
+          currentScreen === "phase2-guide"
+        ) {
           setShowTimeoutModal(true);
         }
       }
@@ -285,8 +300,8 @@ export function TestClient({
     return () => observer.disconnect();
   }, [currentScreen]);
 
-  // Begin Phase 1 (from intro)
-  const handleBeginPhase1 = async () => {
+  // Start Phase 1 for real (from the Phase 1 guide screen) — this is what starts the shared timer
+  const handleStartPhase1 = async () => {
     p1StartPerfRef.current = performance.now();
     setP1FoundTimes([]);
     try {
@@ -375,7 +390,7 @@ export function TestClient({
         }).catch(() => {});
 
         setTimeout(() => {
-          startPhase2();
+          setCurrentScreen("phase2-guide");
         }, 800);
       }
     } else {
@@ -416,7 +431,7 @@ export function TestClient({
         }).catch(() => {});
 
         setTimeout(() => {
-          setCurrentScreen("cases");
+          setCurrentScreen("cases-guide");
         }, 800);
       }
     }
@@ -444,7 +459,7 @@ export function TestClient({
       } catch {
         // ignore
       }
-      startPhase2();
+      setCurrentScreen("phase2-guide");
     } else {
       setP2EndedAt(nowIso);
       setP2Completed(false);
@@ -462,7 +477,7 @@ export function TestClient({
       } catch {
         // ignore
       }
-      setCurrentScreen("cases");
+      setCurrentScreen("cases-guide");
     }
   };
 
@@ -614,6 +629,45 @@ export function TestClient({
     );
   };
 
+  // Pre-phase instruction screen: purpose, exact task, and what to expect, before each phase begins
+  const renderGuideScreen = (guide: PhaseGuideContent, onContinue: () => void) => (
+    <div className={styles.introLayout}>
+      <div className={styles.introCard}>
+        <div className={styles.introBadge}>{guide.eyebrow}</div>
+        <h1 className={styles.introTitle}>{guide.title}</h1>
+        <p className={styles.introSubtitle}>{guide.purpose}</p>
+
+        <div className={styles.stepsBox}>
+          <div className={styles.stepsHeader}>What you&apos;ll do</div>
+          {guide.whatYoullDo.map((item, idx) => (
+            <div className={styles.stepRow} key={idx}>
+              <div className={styles.stepNumber}>{idx + 1}</div>
+              <div>{item}</div>
+            </div>
+          ))}
+        </div>
+
+        <div className={styles.guideNoteBox}>
+          <div className={styles.guideNoteLabel}>Good to know</div>
+          {guide.goodToKnow.map((item, idx) => (
+            <div className={styles.guideNoteText} key={idx}>
+              {item}
+            </div>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          className="btn btn-primary"
+          style={{ width: "100%", padding: "14px", fontSize: "15px", fontWeight: 700, marginTop: "24px" }}
+          onClick={onContinue}
+        >
+          {guide.cta} →
+        </button>
+      </div>
+    </div>
+  );
+
   return (
     <div className={styles.testContainer}>
       <LiveBackground />
@@ -667,13 +721,16 @@ export function TestClient({
               type="button"
               className="btn btn-primary"
               style={{ width: "100%", padding: "14px", fontSize: "15px", fontWeight: 700 }}
-              onClick={handleBeginPhase1}
+              onClick={() => setCurrentScreen("phase1-guide")}
             >
               Begin Phase 1 →
             </button>
           </div>
         </div>
       )}
+
+      {currentScreen === "phase1-guide" &&
+        renderGuideScreen(PHASE_GUIDES.phase1, handleStartPhase1)}
 
       {/* ============================================================
           2. PHASE 1 SCREEN
@@ -770,6 +827,9 @@ export function TestClient({
           </div>
         </div>
       )}
+
+      {currentScreen === "phase2-guide" &&
+        renderGuideScreen(PHASE_GUIDES.phase2, startPhase2)}
 
       {/* ============================================================
           3. PHASE 2 SCREEN
@@ -875,6 +935,9 @@ export function TestClient({
           </div>
         </div>
       )}
+
+      {currentScreen === "cases-guide" &&
+        renderGuideScreen(PHASE_GUIDES.cases, () => setCurrentScreen("cases"))}
 
       {/* ============================================================
           4. CASE STUDIES SCREEN
@@ -984,7 +1047,7 @@ export function TestClient({
                 className="btn btn-primary"
                 disabled={!areCasesReady}
                 style={{ padding: "13px 32px", fontSize: "14px", fontWeight: 700 }}
-                onClick={() => setCurrentScreen("learning")}
+                onClick={() => setCurrentScreen("learning-guide")}
               >
                 Continue to My Learning →
               </button>
@@ -992,6 +1055,9 @@ export function TestClient({
           </div>
         </div>
       )}
+
+      {currentScreen === "learning-guide" &&
+        renderGuideScreen(PHASE_GUIDES.learning, () => setCurrentScreen("learning"))}
 
       {/* ============================================================
           5. MY LEARNING SCREEN
@@ -1130,7 +1196,7 @@ export function TestClient({
               style={{ width: "100%", padding: "12px", fontSize: "14px", fontWeight: 700 }}
               onClick={() => {
                 setShowTimeoutModal(false);
-                setCurrentScreen("cases");
+                setCurrentScreen("cases-guide");
               }}
             >
               Continue →
