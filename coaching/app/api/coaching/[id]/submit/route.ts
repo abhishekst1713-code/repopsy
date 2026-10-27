@@ -4,8 +4,11 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getEffectiveStatus } from "@/lib/attemptStatus";
 import { computeCoachingResult } from "@/lib/coaching/scoring";
 import { CHOICE_LABELS, CaseChoice, TEXT_MAX_LENGTH } from "@/lib/coaching/content";
+import { checkTextQuality } from "@/lib/coaching/textQuality";
 
 const VALID_CHOICES = ["c", "s", "b"];
+const JUSTIFICATION_MIN_WORDS = 5;
+const LEARNING_MIN_WORDS = 5;
 
 export async function POST(
   request: Request,
@@ -76,6 +79,8 @@ export async function POST(
       }
       if (!just) {
         missingErrors.push(`Case ${i}: justification is required.`);
+      } else if (checkTextQuality(just, JUSTIFICATION_MIN_WORDS).isGibberish) {
+        missingErrors.push(`Case ${i}: justification does not look like a written response.`);
       }
     }
 
@@ -92,6 +97,8 @@ export async function POST(
         const val = typeof arr[i] === "string" ? arr[i].trim() : "";
         if (!val) {
           missingErrors.push(`${sec.label} #${i + 1} is required.`);
+        } else if (checkTextQuality(val, LEARNING_MIN_WORDS).isGibberish) {
+          missingErrors.push(`${sec.label} #${i + 1} does not look like a written response.`);
         }
       }
     }

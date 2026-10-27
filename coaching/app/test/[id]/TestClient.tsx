@@ -21,6 +21,7 @@ import {
   PHASE_GUIDES,
   PhaseGuideContent,
 } from "@/lib/coaching/content";
+import { checkTextQuality } from "@/lib/coaching/textQuality";
 import {
   COACHING_PHASE_TIME_LIMIT_SECONDS,
   COACHING_GRACE_PERIOD_SECONDS,
@@ -47,6 +48,9 @@ type ScreenType =
   | "cases"
   | "learning-guide"
   | "learning";
+
+const JUSTIFICATION_MIN_WORDS = 5;
+const LEARNING_MIN_WORDS = 5;
 
 function fmtTimer(seconds: number): string {
   const s = Math.max(0, Math.floor(seconds));
@@ -551,6 +555,9 @@ export function TestClient({
       if (!entry?.choice || !entry.justification?.trim()) {
         return false;
       }
+      if (checkTextQuality(entry.justification, JUSTIFICATION_MIN_WORDS).isGibberish) {
+        return false;
+      }
     }
     return true;
   }, [casesState]);
@@ -561,6 +568,9 @@ export function TestClient({
       const list = learningState[key];
       for (let i = 0; i < 3; i++) {
         if (!list[i] || !list[i].trim()) {
+          return false;
+        }
+        if (checkTextQuality(list[i], LEARNING_MIN_WORDS).isGibberish) {
           return false;
         }
       }
@@ -1034,6 +1044,12 @@ export function TestClient({
                         onChange={(e) => handleJustificationChange(c.id, e.target.value)}
                         maxLength={TEXT_MAX_LENGTH}
                       />
+                      {currentJust.trim().length > 0 &&
+                        checkTextQuality(currentJust, JUSTIFICATION_MIN_WORDS).isGibberish && (
+                          <div className={styles.textQualityWarning}>
+                            {checkTextQuality(currentJust, JUSTIFICATION_MIN_WORDS).reason}
+                          </div>
+                        )}
                     </div>
                   )}
                 </div>
@@ -1140,6 +1156,12 @@ export function TestClient({
                           onChange={(e) => handleLearningChange(sec.key, idx, e.target.value)}
                           maxLength={TEXT_MAX_LENGTH}
                         />
+                        {val.trim().length > 0 &&
+                          checkTextQuality(val, LEARNING_MIN_WORDS).isGibberish && (
+                            <div className={styles.textQualityWarning}>
+                              {checkTextQuality(val, LEARNING_MIN_WORDS).reason}
+                            </div>
+                          )}
                       </div>
                     );
                   })}
