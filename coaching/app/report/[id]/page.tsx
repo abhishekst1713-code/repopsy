@@ -22,6 +22,7 @@ import {
   JudgmentProfile,
   DimensionScore,
 } from "@/lib/coaching/insights";
+import { seedFromId, pickVariant, detectTheme } from "@/lib/coaching/narrativeEngine";
 import { wordCount } from "@/lib/coaching/textQuality";
 import { DisclaimerPage } from "@/components/report/closing/DisclaimerPage";
 import { AboutInfopacePage } from "@/components/report/closing/AboutInfopacePage";
@@ -203,47 +204,58 @@ function ReportBoardSvg({
 // counts). No population benchmarks or external norms are referenced.
 // ============================================================
 
-function trendSentence(trend: PhasePaceMetrics["trend"], phaseLabel: string): string {
-  switch (trend) {
-    case "accelerating":
-      return `In ${phaseLabel}, you found a rhythm partway through — your later numbers came faster than your earlier ones.`;
-    case "decelerating":
-      return `In ${phaseLabel}, you slowed in the back half, which can reflect fatigue or a harder remaining search.`;
-    case "steady":
-      return `In ${phaseLabel}, you held a consistent pace throughout, without a clear speeding-up or slowing-down pattern.`;
-    case "insufficient-data":
-    default:
-      return `In ${phaseLabel}, not enough pace data was recorded to characterize a trend.`;
-  }
+// Phase 1 / Phase 2 deep-dive narrative — shared builder, bucketed by trend,
+// with 3 genuinely different paragraph variants per bucket so the same
+// person always sees the same phrasing (deterministic on seed) but people in
+// the same bucket don't all read the same sentence. Each variant weaves the
+// trend together with firstFindLatencyMs ("orientation time").
+function consistencyLabel(pace: PhasePaceMetrics): string {
+  if (pace.consistencyRatio === null) return "not enough pace data to call its consistency either way";
+  if (pace.consistencyRatio < 0.4) return "a fairly steady pace";
+  if (pace.consistencyRatio < 0.8) return "a moderately uneven pace";
+  return "a quite uneven pace";
 }
 
-function orientationSentence(pace: PhasePaceMetrics, phaseLabel: string): string {
-  if (pace.firstFindLatencyMs === null) {
-    return `No orientation-time data was recorded for ${phaseLabel}.`;
+const TREND_VARIANTS: Record<
+  "accelerating" | "decelerating" | "steady",
+  (phaseLabel: string, latencySecs: string) => string[]
+> = {
+  accelerating: (phaseLabel, latencySecs) => [
+    `You took about ${latencySecs}s to find the first number, then your pace picked up from there — the back half of this ${phaseLabel} run was noticeably faster than the front half. That shape usually means you spent the opening stretch building a search strategy rather than starting with one ready-made.`,
+    `Your ${phaseLabel} run got faster as it went, after an opening orientation of roughly ${latencySecs}s. Rather than reading this as "slow start", it's closer to: you tested an approach early, then committed once it was working.`,
+    `The clearest pattern in your ${phaseLabel} data is a late surge — you were meaningfully quicker per number in the second half than the first, after ${latencySecs}s getting oriented. That's consistent with someone who improves through doing, not through up-front planning.`,
+  ],
+  decelerating: (phaseLabel, latencySecs) => [
+    `You took about ${latencySecs}s to get oriented, then your pace eased off from there — the back half of this ${phaseLabel} run ran slower than the front half. That shape is common when either fatigue sets in or the remaining numbers were simply harder to spot.`,
+    `After an opening orientation of roughly ${latencySecs}s, your ${phaseLabel} pace cooled in the second half. That's not unusual on a visual search task like this — it can mean the easy-to-spot numbers went early and what was left took more scanning.`,
+    `The clearest pattern in your ${phaseLabel} data is a slowdown — you were quicker per number in the first half than the second, after ${latencySecs}s getting oriented. Worth reading as fatigue or a tougher remaining search rather than a dip in effort.`,
+  ],
+  steady: (phaseLabel, latencySecs) => [
+    `You took about ${latencySecs}s to find the first number, and from there your ${phaseLabel} pace barely moved — no big surge, no real slowdown, just a steady, repeatable rhythm end to end. That's actually the less common shape; most attempts speed up or fade somewhere in the middle.`,
+    `After ${latencySecs}s getting oriented, your ${phaseLabel} pace held level for the rest of the run. Where many attempts show a clear speeding-up or slowing-down pattern, yours didn't — a sign of a consistent working method rather than one that depends on warming up or running out of steam.`,
+    `Your ${phaseLabel} run is notable mainly for what it doesn't show: no acceleration, no fatigue-driven slowdown — just an even pace from about ${latencySecs}s in to the end. That kind of flatness is harder to produce than it sounds.`,
+  ],
+};
+
+function buildPhaseNarrative(phaseLabel: string, pace: PhasePaceMetrics, seed: number, salt: number): string {
+  if (pace.trend === "insufficient-data") {
+    return `Not enough pace data was recorded in ${phaseLabel} to characterize a trend.`;
   }
-  const secs = (pace.firstFindLatencyMs / 1000).toFixed(1);
-  return `Your orientation time — the time before you found the very first number — was ${secs} seconds in ${phaseLabel}.`;
+  const latencySecs = pace.firstFindLatencyMs !== null ? (pace.firstFindLatencyMs / 1000).toFixed(1) : "an unrecorded time";
+  const variants = TREND_VARIANTS[pace.trend](phaseLabel, latencySecs);
+  return pickVariant(variants, seed, salt);
 }
 
-function phaseContrastSentence(p1Pace: PhasePaceMetrics, p2Pace: PhasePaceMetrics): string {
-  let consistencyClause =
-    "a pace-consistency comparison isn't available because one or both phases didn't record enough pace data";
-  if (p1Pace.consistencyRatio !== null && p2Pace.consistencyRatio !== null) {
-    if (p2Pace.consistencyRatio < p1Pace.consistencyRatio * 0.9) {
-      consistencyClause = "your pace was noticeably steadier here than in Phase 1";
-    } else if (p2Pace.consistencyRatio > p1Pace.consistencyRatio * 1.1) {
-      consistencyClause = "your pace was less steady here than in Phase 1";
-    } else {
-      consistencyClause = "your pace was about as steady here as it was in Phase 1";
-    }
-  }
-
-  const trendClause =
-    p1Pace.trend === p2Pace.trend && p1Pace.trend !== "insufficient-data"
-      ? `the same ${p1Pace.trend} pattern as Phase 1`
-      : `a different pace pattern (${p2Pace.trend}) than Phase 1 (${p1Pace.trend})`;
-
-  return `Compared to Phase 1, ${consistencyClause}, and Phase 2 showed ${trendClause}.`;
+// Rule 4 cross-reference for the Phase 2 page: explicitly names Phase 1's own
+// trend/consistency and contrasts this attempt against it.
+function phaseContrastClause(p1Pace: PhasePaceMetrics, p2Pace: PhasePaceMetrics): string {
+  const p1Label = consistencyLabel(p1Pace);
+  const sameShape = p2Pace.trend === p1Pace.trend;
+  const shapeClause = sameShape ? "a similar shape" : "a different shape";
+  const meaning = sameShape
+    ? "which suggests this pacing pattern is more about how you work than about whether guidance was present"
+    : "which suggests the guidance in Phase 2 changed not just your speed but the shape of how you got there";
+  return `Compared with Phase 1 (${p1Pace.trend}, ${p1Label}), this attempt was ${shapeClause} — ${meaning}.`;
 }
 
 const SLII_MAP: Record<GuidanceProfile, string> = {
@@ -257,65 +269,204 @@ const SLII_MAP: Record<GuidanceProfile, string> = {
     "Because one or both phases weren't completed, this attempt doesn't give enough signal to map onto a Situational Leadership II style with any confidence.",
 };
 
+// Executive Summary verdict (salt=1): 3 structurally different ways to weave
+// the guidance-response numbers and the judgment-pattern numbers into one
+// paragraph — different opening, different connective tissue, not the same
+// skeleton with numbers swapped in.
+function guidanceClauseForVerdict(scoreData: CoachingScoreResult, guidance: GuidanceResponseResult, band: number): string {
+  if (guidance.profile === "incomplete") {
+    return "one or both timed phases weren't completed, so a clear guidance-response pattern can't be established";
+  }
+  const diff = Math.abs(scoreData.diffSecs);
+  const pct = Math.abs(guidance.speedImprovementPct ?? 0);
+  if (guidance.profile === "guidance-accelerated") {
+    return `Phase 2 came in ${diff} second${diff === 1 ? "" : "s"} faster than Phase 1 (a ${pct}% gap, outside this exercise's own ${band}-second threshold)`;
+  }
+  if (guidance.profile === "independent-preferring") {
+    return `Phase 1 was actually ${diff} second${diff === 1 ? "" : "s"} faster than Phase 2 (a ${pct}% gap, outside this exercise's own ${band}-second threshold) — an unusual reversal`;
+  }
+  return `Phase 1 and Phase 2 finished within ${band} seconds of each other (a ${pct}% gap) — inside this exercise's own threshold for a meaningful difference`;
+}
+
+function judgmentClauseForVerdict(judgment: JudgmentProfile): string {
+  if (judgment.tendency === "coaching-leaning") {
+    return `you chose Coaching ${judgment.nCoach} of 5 times across the case studies, a clear lean toward developmental responses`;
+  }
+  if (judgment.tendency === "counseling-leaning") {
+    return `you chose Counseling ${judgment.nCounsel} of 5 times across the case studies, a clear lean toward direct, corrective responses`;
+  }
+  if (judgment.tendency === "integrative") {
+    return `you chose Both ${judgment.nBoth} times across the case studies, showing comfort holding developmental and corrective responses together`;
+  }
+  return `your case-study choices split fairly evenly — Coaching ${judgment.nCoach}, Counseling ${judgment.nCounsel}, Both ${judgment.nBoth} — without one default standing out`;
+}
+
 function buildVerdict(
   scoreData: CoachingScoreResult,
   guidance: GuidanceResponseResult,
   judgment: JudgmentProfile,
-  band: number
+  band: number,
+  seed: number
 ): string {
-  const sentences: string[] = [];
-
-  if (guidance.profile === "incomplete") {
-    sentences.push(
-      "Because one or both timed phases weren't completed, this attempt can't establish a clear guidance-response pattern."
-    );
-  } else {
-    const diff = Math.abs(scoreData.diffSecs);
-    if (guidance.profile === "guidance-accelerated") {
-      sentences.push(
-        `Phase 2 was ${diff} second${diff === 1 ? "" : "s"} faster than Phase 1 (a ${Math.abs(
-          guidance.speedImprovementPct ?? 0
-        )}% difference), outside the exercise's own ${band}-second threshold — suggesting guidance measurably changed your pace on this task.`
-      );
-    } else if (guidance.profile === "independent-preferring") {
-      sentences.push(
-        `Phase 1 was ${diff} second${diff === 1 ? "" : "s"} faster than Phase 2, outside the exercise's own ${band}-second threshold — an unusual result worth exploring rather than treating as a fixed trait.`
-      );
-    } else {
-      sentences.push(
-        `Phase 1 and Phase 2 finished within ${band} seconds of each other, inside the exercise's own threshold for a meaningful difference — suggesting guidance didn't change your pace much on this particular task.`
-      );
-    }
-  }
-
-  if (judgment.tendency === "coaching-leaning") {
-    sentences.push(
-      `Across the five case studies, you chose Coaching ${judgment.nCoach} out of 5 times, suggesting a default toward developmental responses when a people situation is ambiguous.`
-    );
-  } else if (judgment.tendency === "counseling-leaning") {
-    sentences.push(
-      `Across the five case studies, you chose Counseling ${judgment.nCounsel} out of 5 times, suggesting a default toward direct, corrective responses when a people situation is ambiguous.`
-    );
-  } else if (judgment.tendency === "integrative") {
-    sentences.push(
-      `Across the five case studies, you chose Both ${judgment.nBoth} times, suggesting comfort holding developmental and corrective responses at once rather than reducing a situation to one lever.`
-    );
-  } else {
-    sentences.push(
-      `Across the five case studies, your choices were fairly evenly split between Coaching (${judgment.nCoach}), Counseling (${judgment.nCounsel}) and Both (${judgment.nBoth}), without one default response standing out.`
-    );
-  }
-
-  return sentences.join(" ");
+  const g = guidanceClauseForVerdict(scoreData, guidance, band);
+  const j = judgmentClauseForVerdict(judgment);
+  const variants = [
+    `${g.charAt(0).toUpperCase()}${g.slice(1)}. On the people-judgment side, ${j}. Read together, this attempt says as much about how you move through a task as it does about how you read a room.`,
+    `Start with the case studies: ${j}. Now put that next to the number exercise, where ${g}. The two halves of this attempt are telling a consistent story about where you lean by default.`,
+    `Two signals from this attempt stand out side by side: a number-exercise result where ${g}, and a case-study pattern where ${j}. Neither one alone would tell you much — together, they sketch a working style.`,
+  ];
+  return pickVariant(variants, seed, 1);
 }
+
+// Your Guidance Response Profile (salt=4): bucketed by profile, split further
+// by magnitude for guidance-accelerated. 3 real paragraph variants per
+// bucket, each weaving speedImprovementPct together with a consistency
+// clause (pace steadiness) rather than one metric per sentence.
+function consistencyClauseFor(guidance: GuidanceResponseResult): string {
+  if (guidance.consistencyDeltaPct === null) {
+    return "There wasn't enough pace data to say whether your rhythm also got steadier, but the speed difference alone is the headline here.";
+  }
+  if (guidance.consistencyDeltaPct > 15) {
+    return "Your rhythm changed just as much as your speed: the stop-start pattern from Phase 1 gave way to something close to a steady clip once the next number was shown to you.";
+  }
+  return "Interestingly, your rhythm stayed about as variable in Phase 2 as it was in Phase 1 — the guidance bought you speed, not necessarily a steadier process.";
+}
+
+type GuidanceBucket = "accel-large" | "accel-moderate" | "high-independence" | "independent-preferring" | "incomplete";
+
+function guidanceBucketOf(guidance: GuidanceResponseResult): GuidanceBucket {
+  if (guidance.profile === "incomplete") return "incomplete";
+  if (guidance.profile === "high-independence") return "high-independence";
+  if (guidance.profile === "independent-preferring") return "independent-preferring";
+  const pct = guidance.speedImprovementPct ?? 0;
+  return pct >= 40 ? "accel-large" : "accel-moderate";
+}
+
+const GUIDANCE_VARIANTS: Record<Exclude<GuidanceBucket, "incomplete">, (pct: number, cc: string) => string[]> = {
+  "accel-large": (pct, cc) => [
+    `You weren't a little faster with guidance — ${pct}% faster, well past the margin this exercise treats as meaningful. ${cc} On a task like this, that combination points toward a working style that converts clear direction into real speed, not a weakness, just a signal about where you do your best work.`,
+    `The gap between your two attempts wasn't subtle: guidance cut your time by ${pct}%. ${cc} In Situational Leadership II terms, this profile tends to respond best to a Coaching-style approach — direction paired with explanation, rather than being left to find your own way.`,
+    `${pct}% is a large enough gap that it's worth taking seriously rather than writing off as a lucky run. ${cc} What this usually means in practice: strong execution capability that's partly gated behind knowing the next step, rather than having to discover it yourself.`,
+  ],
+  "accel-moderate": (pct, cc) => [
+    `Guidance made a real difference, not a dramatic one — you were ${pct}% faster in Phase 2, just over the margin this exercise treats as meaningful. ${cc} That's consistent with someone who benefits from direction without being fully dependent on it.`,
+    `Phase 2 came in ${pct}% quicker than Phase 1 — a noticeable gap, if not a huge one. ${cc} In Situational Leadership II terms, this sits closer to a Coaching style being useful than a Directing one being essential.`,
+    `A ${pct}% speed gain from guidance is real, even if it's not the biggest swing this report can show. ${cc} It suggests clear direction helps you move faster without being the only thing standing between you and a good pace.`,
+  ],
+  "high-independence": (pct, cc) => [
+    `Phase 1 and Phase 2 landed within the exercise's own band for "no meaningful difference" — a gap of only ${pct}%. That's notable on its own: the guidance in Phase 2 didn't unlock much extra speed, because you were already operating near your own ceiling without it. ${cc}`,
+    `The headline here isn't a big number — it's the absence of one. A ${pct}% difference sits inside the range this exercise treats as noise, which means the guided cue added little you weren't already doing for yourself. ${cc}`,
+    `You moved almost as fast without help as with it (${pct}% difference, within this exercise's own "no real difference" band). In Situational Leadership II terms, that aligns more with a Delegating or Supporting profile for this kind of task than a Directing one. ${cc}`,
+  ],
+  "independent-preferring": (pct) => [
+    `Unusually, Phase 1 came in faster than Phase 2 by ${pct}% — outside the exercise's own band for a real difference. Worth treating as a prompt for reflection rather than a fixed trait: it can mean the visual guidance competed with an already-working personal strategy on the second run, or that fatigue or distraction crept in by then.`,
+    `Here's the pattern reversed from what guidance is supposed to do: you were ${pct}% faster working it out yourself. That doesn't mean guidance hurts you in general — it's one data point — but it's worth asking yourself, next time someone offers direction mid-task, whether it actually matched how you were already solving the problem.`,
+    `A ${pct}% edge for the unguided attempt is large enough to be a real signal, not noise. One explanation worth considering honestly: the external cue arrived after you'd already built your own rhythm in Phase 1, and switching tracks cost you more than it saved.`,
+  ],
+};
+
+function buildGuidanceNarrative(guidance: GuidanceResponseResult, seed: number): string {
+  const bucket = guidanceBucketOf(guidance);
+  if (bucket === "incomplete") {
+    return "One or both timed phases weren't completed, so a guidance-response pattern can't be computed from this attempt.";
+  }
+  const pct = Math.abs(guidance.speedImprovementPct ?? 0);
+  const cc = consistencyClauseFor(guidance);
+  const variants = GUIDANCE_VARIANTS[bucket](pct, cc);
+  return pickVariant(variants, seed, 4);
+}
+
+// Do's and Don'ts (salt=8 Do / salt=18 Don't): branches on the PAIR of
+// strongest + weakest dimension, not either alone. Each of the 5 possible
+// "this dimension is the strength" banks and 5 "this dimension is the
+// weakness" banks explicitly names BOTH dimensions' labels and scores, so
+// the sentence is pair-aware without needing all 20 ordered pairs spelled
+// out verbatim — and still varies across two people who land on the exact
+// same pair, since the variant pick is salted by their own seed.
+interface PairCtx {
+  strongLabel: string;
+  strongScore: number;
+  weakLabel: string;
+  weakScore: number;
+}
+
+const DO_VARIANTS: Record<DimensionScore["key"], (ctx: PairCtx) => string[]> = {
+  "independent-execution": (ctx) => [
+    `Your strength here is ${ctx.strongLabel} (${ctx.strongScore}/100) — trust your own first pass on unfamiliar tasks rather than waiting for direction, especially since ${ctx.weakLabel} is currently your growth edge at ${ctx.weakScore}/100 and won't be solved by more guidance alone.`,
+    `At ${ctx.strongScore}/100, ${ctx.strongLabel} means you don't need much runway to get moving solo — lean on that, and treat the ${ctx.weakScore}/100 in ${ctx.weakLabel} as a separate thing to work on, not a reason to doubt your independent instincts.`,
+    `Keep starting tasks the way you ran Phase 1: on your own terms. ${ctx.strongLabel} at ${ctx.strongScore}/100 is strong enough to trust, even while ${ctx.weakLabel} (${ctx.weakScore}/100) gets separate attention.`,
+  ],
+  "guidance-responsiveness": (ctx) => [
+    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — ask for a quick check-in or direction on unfamiliar tasks, since this attempt shows you convert guidance into real speed; just don't expect that same lift to show up in your ${ctx.weakLabel} work (${ctx.weakScore}/100).`,
+    `At ${ctx.strongScore}/100, ${ctx.strongLabel} is your edge — use it by asking for direction early rather than late. That's a different muscle than ${ctx.weakLabel}, which sits at ${ctx.weakScore}/100 and needs its own attention.`,
+    `Keep seeking guidance proactively — at ${ctx.strongScore}/100 in ${ctx.strongLabel}, you clearly put it to use. Pair that habit with a separate plan for ${ctx.weakLabel} (${ctx.weakScore}/100), since the two don't move together.`,
+  ],
+  "pace-consistency": (ctx) => [
+    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — a steady rhythm is a real asset on longer tasks; use it to set a reliable pace for others, even while ${ctx.weakLabel} (${ctx.weakScore}/100) is still developing.`,
+    `At ${ctx.strongScore}/100, ${ctx.strongLabel} means you rarely swing between bursts and stalls — that's worth naming out loud in team settings, separately from the work still needed on ${ctx.weakLabel} (${ctx.weakScore}/100).`,
+    `Keep the even, repeatable rhythm that earned you ${ctx.strongScore}/100 in ${ctx.strongLabel} — it's a dependable asset, distinct from the ${ctx.weakScore}/100 in ${ctx.weakLabel} that's worth separate attention.`,
+  ],
+  "diagnostic-clarity": (ctx) => [
+    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — keep writing out specific evidence behind people-decisions; it's a skill that transfers well beyond this exercise, unlike ${ctx.weakLabel} (${ctx.weakScore}/100), which needs its own practice.`,
+    `At ${ctx.strongScore}/100, ${ctx.strongLabel} is where you're clearest — keep naming the specific behavior behind a call, not just the label, while treating ${ctx.weakLabel} (${ctx.weakScore}/100) as a separate area to build.`,
+    `Your justifications already show real reasoning (${ctx.strongLabel}, ${ctx.strongScore}/100) — keep that habit visible to others, even as ${ctx.weakLabel} (${ctx.weakScore}/100) gets worked on separately.`,
+  ],
+  "reflective-capacity": (ctx) => [
+    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — keep writing genuine, detailed reflections; that habit is doing real work, separate from ${ctx.weakLabel} (${ctx.weakScore}/100), which needs its own plan.`,
+    `At ${ctx.strongScore}/100, ${ctx.strongLabel} shows you reflect past the obvious first answer — protect that habit, and treat ${ctx.weakLabel} (${ctx.weakScore}/100) as a distinct area to build rather than something reflection alone will fix.`,
+    `Your learning responses already go beyond generic statements (${ctx.strongLabel}, ${ctx.strongScore}/100) — keep that up, independent of the separate work ${ctx.weakLabel} (${ctx.weakScore}/100) still needs.`,
+  ],
+};
+
+const DONT_VARIANTS: Record<DimensionScore["key"], (ctx: PairCtx) => string[]> = {
+  "independent-execution": (ctx) => [
+    `Don't assume a ${ctx.weakScore}/100 in ${ctx.weakLabel} means low capability overall — your ${ctx.strongScore}/100 in ${ctx.strongLabel} shows the capability is there; this is about the unguided opening stretch specifically.`,
+    `Don't let the ${ctx.weakScore}/100 in ${ctx.weakLabel} go unaddressed just because ${ctx.strongLabel} is strong (${ctx.strongScore}/100) — the two measure different moments of the same task.`,
+    `Don't skip a short orientation step on solo tasks just because it feels slow in the moment — at ${ctx.weakScore}/100, ${ctx.weakLabel} is where this attempt lost the most ground, even with ${ctx.strongLabel} at ${ctx.strongScore}/100.`,
+  ],
+  "guidance-responsiveness": (ctx) => [
+    `Don't assume guidance alone will lift your pace next time — at ${ctx.weakScore}/100, ${ctx.weakLabel} suggests direction didn't translate into much extra speed here, even with ${ctx.strongLabel} at ${ctx.strongScore}/100.`,
+    `Don't take ${ctx.strongScore}/100 in ${ctx.strongLabel} as a sign that guidance will automatically help everywhere — ${ctx.weakLabel} at ${ctx.weakScore}/100 says otherwise for this kind of task.`,
+    `Don't default to your own approach regardless of the direction given — ${ctx.weakLabel} at ${ctx.weakScore}/100 is the clearest sign that guidance isn't fully landing yet, ${ctx.strongLabel} notwithstanding (${ctx.strongScore}/100).`,
+  ],
+  "pace-consistency": (ctx) => [
+    `Don't ignore an uneven pace as just "how you work" — at ${ctx.weakScore}/100, ${ctx.weakLabel} is a real signal worth naming, even while ${ctx.strongLabel} sits at a strong ${ctx.strongScore}/100.`,
+    `Don't let ${ctx.strongLabel}'s strong ${ctx.strongScore}/100 distract from the ${ctx.weakScore}/100 in ${ctx.weakLabel} — a steady process and a strong skill aren't the same thing.`,
+    `Don't push through sharp pace swings without noticing them — ${ctx.weakLabel} at ${ctx.weakScore}/100 shows they're happening, regardless of the ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
+  ],
+  "diagnostic-clarity": (ctx) => [
+    `Don't settle for a one-line justification when a case has real nuance — at ${ctx.weakScore}/100, ${ctx.weakLabel} is your growth edge, even with ${ctx.strongLabel} at ${ctx.strongScore}/100.`,
+    `Don't let a strong ${ctx.strongScore}/100 in ${ctx.strongLabel} stand in for clear reasoning elsewhere — ${ctx.weakLabel} at ${ctx.weakScore}/100 needs its own attention.`,
+    `Don't assume your reasoning is obvious to a reader just because it's obvious to you — ${ctx.weakLabel} at ${ctx.weakScore}/100 suggests otherwise, separate from your ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
+  ],
+  "reflective-capacity": (ctx) => [
+    `Don't treat the reflection step as a formality — at ${ctx.weakScore}/100, ${ctx.weakLabel} is where this attempt has the most room to grow, even alongside a ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
+    `Don't stop at the first answer that comes to mind — ${ctx.weakLabel} at ${ctx.weakScore}/100 suggests there's more available, regardless of the strong ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
+    `Don't let a strong ${ctx.strongScore}/100 in ${ctx.strongLabel} substitute for depth in reflection — ${ctx.weakLabel} at ${ctx.weakScore}/100 is a separate thing worth its own effort.`,
+  ],
+};
 
 function buildDosAndDonts(
   guidance: GuidanceResponseResult,
   judgment: JudgmentProfile,
-  dimensions: DimensionScore[]
+  strongestDim: (DimensionScore & { score: number }) | null,
+  weakestDim: (DimensionScore & { score: number }) | null,
+  seed: number
 ): { dos: string[]; donts: string[] } {
   const dos: string[] = [];
   const donts: string[] = [];
+
+  // Primary, pair-aware bullet — driven by the actual top-two dimensions.
+  if (strongestDim && weakestDim && strongestDim.key !== weakestDim.key) {
+    const pairCtx: PairCtx = {
+      strongLabel: strongestDim.label,
+      strongScore: strongestDim.score,
+      weakLabel: weakestDim.label,
+      weakScore: weakestDim.score,
+    };
+    dos.push(pickVariant(DO_VARIANTS[strongestDim.key](pairCtx), seed, 8));
+    donts.push(pickVariant(DONT_VARIANTS[weakestDim.key](pairCtx), seed, 18));
+  }
 
   if (guidance.profile === "guidance-accelerated") {
     dos.push(
@@ -359,35 +510,6 @@ function buildDosAndDonts(
   } else {
     dos.push("Keep deciding case-by-case rather than applying one default response to every people situation.");
     donts.push("Don't let a lack of a strong pattern become indecision — each case still deserves a clear read.");
-  }
-
-  const developing = dimensions.filter(
-    (d): d is DimensionScore & { score: number } => d.band === "Developing" && d.score !== null
-  );
-  if (developing.length > 0) {
-    const worst = developing.reduce((a, b) => (b.score < a.score ? b : a));
-    switch (worst.key) {
-      case "independent-execution":
-        dos.push("Build in a short checkpoint for yourself on solo tasks before committing to an approach.");
-        donts.push("Don't assume a slower independent pace means low capability — it may just mean this task benefits from an early checkpoint.");
-        break;
-      case "guidance-responsiveness":
-        dos.push("Ask explicitly what 'done well' looks like before starting, even when guidance is available.");
-        donts.push("Don't assume guidance alone will lift your pace — on this attempt it made less difference than it typically does.");
-        break;
-      case "pace-consistency":
-        dos.push("Notice when your pace is swinging a lot within a single task, and treat that as a signal worth naming.");
-        donts.push("Don't ignore an uneven pace as just 'how you work' without checking what's driving it.");
-        break;
-      case "diagnostic-clarity":
-        dos.push("Write a sentence or two more in your justifications — longer reasoning in this attempt tracked with clearer diagnostic thinking.");
-        donts.push("Don't settle for a one-line justification when a case genuinely has some nuance to it.");
-        break;
-      case "reflective-capacity":
-        dos.push("Push past the first, most obvious answer when reflecting — your shorter reflections here left less to work with.");
-        donts.push("Don't treat the reflection step as a formality to get through quickly.");
-        break;
-    }
   }
 
   return { dos, donts };
@@ -527,31 +649,97 @@ const FALLBACK_ACTIONS: DevelopmentAction[] = [
   },
 ];
 
-const DIMENSION_STRENGTH_COPY: Record<DimensionScore["key"], (score: number) => string> = {
-  "independent-execution": (score) =>
-    `At ${score}/100, Independent Execution stands out as your strongest dimension in this attempt. You moved through Phase 1 — the no-guidance condition — at a pace that suggests real comfort working things out on your own before any direction is given.`,
-  "guidance-responsiveness": (score) =>
-    `At ${score}/100, Guidance Responsiveness is your strongest dimension here. When direction was introduced in Phase 2, you converted it into a real, measurable gain in pace rather than treating it as background noise.`,
-  "pace-consistency": (score) =>
-    `At ${score}/100, Pace Consistency is your strongest dimension in this attempt. Your rate of finding numbers stayed steady rather than swinging between bursts and stalls, which suggests a controlled, even way of working through a task.`,
-  "diagnostic-clarity": (score) =>
-    `At ${score}/100, Diagnostic Clarity is your strongest dimension here. Your case-study justifications were detailed enough to show real reasoning behind each Coach / Counsel / Both call, not just a quick label.`,
-  "reflective-capacity": (score) =>
-    `At ${score}/100, Reflective Capacity is your strongest dimension in this attempt. Your learning responses went beyond generic statements and gave enough detail to suggest genuine reflection on the exercise.`,
+// Strengths & Growth Edge (salt=6 Strength / salt=7 Growth Edge): 3 real
+// variants per dimension, each combining the score with a concrete piece of
+// evidence already computed elsewhere in the report, and — for every
+// dimension — an explicit, named callback to the earlier report section that
+// evidence came from (Rule 4).
+interface DimContext {
+  avgJustificationWords: number;
+  avgLearningWords: number;
+  guidanceSpeedPct: number | null;
+  p1Time: string;
+  p2Time: string;
+}
+
+const STRENGTH_VARIANTS: Record<DimensionScore["key"], (score: number, ctx: DimContext) => string[]> = {
+  "independent-execution": (score, ctx) => [
+    `At ${score}/100, Independent Execution is your clearest strength here. Your Phase 1 deep-dive above showed a time of ${ctx.p1Time} on the no-guidance run — real comfort working things out before any direction is given, not just adequate performance under pressure.`,
+    `Independent Execution leads your five-dimension read at ${score}/100. The ${ctx.p1Time} you posted in Phase 1 (covered in the Phase 1 deep-dive earlier in this report), completed with zero guidance, is the concrete evidence behind that score, not an abstract rating.`,
+    `Your strongest score, at ${score}/100, is Independent Execution — and it's backed by a specific number already shown in your Phase 1 deep-dive: a ${ctx.p1Time} time with no cues of any kind. That's a capability shown, not claimed.`,
+  ],
+  "guidance-responsiveness": (score, ctx) => [
+    `Guidance Responsiveness is your strongest dimension at ${score}/100 — and as your Guidance Response Profile above showed, a ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% speed gain once direction arrived is exactly what's driving that score.`,
+    `At ${score}/100, Guidance Responsiveness leads the pack. That number isn't abstract: it's the same ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% jump from Phase 1 to Phase 2 your Guidance Response Profile already walked through.`,
+    `Your highest score, ${score}/100, sits in Guidance Responsiveness — the direct result of converting the ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% gap between Phase 1 and Phase 2 (covered earlier in your Guidance Response Profile) into real pace.`,
+  ],
+  "pace-consistency": (score, ctx) => [
+    `Pace Consistency tops your dimension scores at ${score}/100. Both your Phase 1 and Phase 2 deep-dives above pointed the same way: a rhythm that held steady (${ctx.p1Time} and ${ctx.p2Time}) rather than swinging between bursts and stalls.`,
+    `At ${score}/100, Pace Consistency is your clearest strength — the even, repeatable rhythm flagged in both phase deep-dives earlier in this report is what that score is built from.`,
+    `Your top score, ${score}/100, belongs to Pace Consistency. That's not a guess: it's the same steady-pace pattern your Phase 1 and Phase 2 sections above both independently showed.`,
+  ],
+  "diagnostic-clarity": (score, ctx) => [
+    `Diagnostic Clarity is your strongest dimension at ${score}/100 — as the Judgment Pattern section earlier in this report showed, your five case justifications averaged ${ctx.avgJustificationWords.toFixed(1)} words apiece, real reasoning behind each Coach / Counsel / Both call rather than a quick label.`,
+    `At ${score}/100, Diagnostic Clarity leads your scores. The Judgment Pattern section above already showed the evidence: justifications averaging ${ctx.avgJustificationWords.toFixed(1)} words — enough to actually see your reasoning, not just your conclusion.`,
+    `Your highest score, ${score}/100, is Diagnostic Clarity — earned by the same justifications covered in your Judgment Pattern section earlier, averaging ${ctx.avgJustificationWords.toFixed(1)} words apiece rather than one-line labels.`,
+  ],
+  "reflective-capacity": (score, ctx) => [
+    `Reflective Capacity is your strongest dimension at ${score}/100 — as the Your Reflection, Reflected Back section earlier in this report showed, your nine learning responses averaged ${ctx.avgLearningWords.toFixed(1)} words, genuine reflection rather than generic statements.`,
+    `At ${score}/100, Reflective Capacity leads the field. The responses quoted back to you earlier, in Your Reflection, Reflected Back, averaged ${ctx.avgLearningWords.toFixed(1)} words each — which is what's actually driving that number.`,
+    `Your top score, ${score}/100, sits in Reflective Capacity — backed by the same nine responses shown in Your Reflection, Reflected Back above, averaging ${ctx.avgLearningWords.toFixed(1)} words per response.`,
+  ],
 };
 
-const DIMENSION_GROWTH_COPY: Record<DimensionScore["key"], (score: number) => string> = {
-  "independent-execution": (score) =>
-    `At ${score}/100, Independent Execution is the area with the most room to grow from this attempt. Phase 1 took noticeably longer relative to the exercise's own pacing — not a verdict on your ability, but a signal that working without early direction may currently cost you time on tasks like this.`,
-  "guidance-responsiveness": (score) =>
-    `At ${score}/100, Guidance Responsiveness is the area with the most room to grow from this attempt. Having clear direction in Phase 2 didn't translate into much of a pace gain — worth noticing whether you're fully using guidance when it's offered, or defaulting to your own approach regardless.`,
-  "pace-consistency": (score) =>
-    `At ${score}/100, Pace Consistency is the area with the most room to grow from this attempt. Your pace moved unevenly through the task, which can reflect momentum that comes and goes rather than a steady working rhythm.`,
-  "diagnostic-clarity": (score) =>
-    `At ${score}/100, Diagnostic Clarity is the area with the most room to grow from this attempt. Your case-study justifications were on the shorter side, which leaves less for a manager or coach to go on when trying to understand your reasoning.`,
-  "reflective-capacity": (score) =>
-    `At ${score}/100, Reflective Capacity is the area with the most room to grow from this attempt. Your learning responses were relatively brief, which may mean there's more insight available from this exercise than what's been captured so far.`,
+const GROWTH_VARIANTS: Record<DimensionScore["key"], (score: number, ctx: DimContext) => string[]> = {
+  "independent-execution": (score, ctx) => [
+    `At ${score}/100, Independent Execution is where this attempt has the most room to grow. Your Phase 1 deep-dive above showed a time of ${ctx.p1Time}, posted with zero guidance — not a verdict on ability, just a sign that the opening, unguided stretch of a task is currently where you lose the most time.`,
+    `Independent Execution sits lowest at ${score}/100. The concrete number behind that, already shown in your Phase 1 deep-dive, is a ${ctx.p1Time} time — worth treating as a starting point to work from, not a ceiling.`,
+    `Your growth edge, at ${score}/100, is Independent Execution — visible directly in the ${ctx.p1Time} covered in your Phase 1 deep-dive above. Closing that gap starts with the opening minute of any solo task, not the whole task.`,
+  ],
+  "guidance-responsiveness": (score, ctx) => [
+    `Guidance Responsiveness is your growth edge at ${score}/100 — as your Guidance Response Profile above showed, only a ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% gap between Phase 1 and Phase 2 means direction didn't translate into much extra speed this time.`,
+    `At ${score}/100, Guidance Responsiveness has the most room to grow. That score traces straight back to the ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% Phase 1-to-Phase 2 gap already covered in your Guidance Response Profile — worth noticing whether guidance is being fully used when it's offered.`,
+    `Your lowest score, ${score}/100, is Guidance Responsiveness. The ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% speed difference from your Guidance Response Profile above is modest enough that it's worth asking whether you default to your own approach regardless of the direction given.`,
+  ],
+  "pace-consistency": (score, ctx) => [
+    `Pace Consistency is your growth edge at ${score}/100 — the uneven rhythm flagged in your Phase 1 and Phase 2 deep-dives above (${ctx.p1Time} and ${ctx.p2Time}, with bursts followed by stalls rather than a level pace) is what's driving that number.`,
+    `At ${score}/100, Pace Consistency has the most room to grow. Both phase deep-dives earlier in this report pointed to the same thing: momentum that comes and goes rather than a steady working rhythm.`,
+    `Your lowest score, ${score}/100, sits in Pace Consistency — visible in the uneven pace already described in your Phase 1 and Phase 2 sections above.`,
+  ],
+  "diagnostic-clarity": (score, ctx) => [
+    `Diagnostic Clarity is your growth edge at ${score}/100 — as the Judgment Pattern section earlier in this report showed, your five case justifications averaged only ${ctx.avgJustificationWords.toFixed(1)} words apiece, short enough to leave less for a manager or coach to go on.`,
+    `At ${score}/100, Diagnostic Clarity has the most room to grow. The Judgment Pattern section above already showed it: justifications averaging just ${ctx.avgJustificationWords.toFixed(1)} words each, short enough that the reasoning behind your choice isn't always visible.`,
+    `Your lowest score, ${score}/100, is Diagnostic Clarity — a direct result of the justifications covered in your Judgment Pattern section, averaging ${ctx.avgJustificationWords.toFixed(1)} words apiece. A sentence or two more per case would move this number.`,
+  ],
+  "reflective-capacity": (score, ctx) => [
+    `Reflective Capacity is your growth edge at ${score}/100 — as the Your Reflection, Reflected Back section earlier in this report showed, your nine learning responses averaged only ${ctx.avgLearningWords.toFixed(1)} words, brief enough that there's likely more insight available than what's been captured so far.`,
+    `At ${score}/100, Reflective Capacity has the most room to grow. The responses quoted back to you in Your Reflection, Reflected Back averaged just ${ctx.avgLearningWords.toFixed(1)} words each — short responses tend to stop at the first, most obvious thought.`,
+    `Your lowest score, ${score}/100, sits in Reflective Capacity — built from the same nine responses shown in Your Reflection, Reflected Back above, averaging ${ctx.avgLearningWords.toFixed(1)} words apiece. Pushing for a third, less-obvious response per section is the fastest way to move this number.`,
+  ],
 };
+
+function buildStrengthText(dim: DimensionScore & { score: number }, ctx: DimContext, seed: number): string {
+  return pickVariant(STRENGTH_VARIANTS[dim.key](dim.score, ctx), seed, 6);
+}
+
+function buildGrowthText(dim: DimensionScore & { score: number }, ctx: DimContext, seed: number): string {
+  return pickVariant(GROWTH_VARIANTS[dim.key](dim.score, ctx), seed, 7);
+}
+
+// Development Plan (Rule 4 cross-reference): names the Executive Summary's
+// own checklist score, and — on the first action only, when available — a
+// specific quote already surfaced in the Judgment Pattern section.
+function renderWhy(rationale: string, dimLabel: string, score: number, crossRef: string): string {
+  return `At ${score}/100 on the Five-Dimension Checklist in your Executive Summary above, ${dimLabel} is why this action is on your plan. ${rationale}${crossRef}`;
+}
+
+function findFirstThemeAcrossCases(caseItems: CaseItem[]): { caseId: number; snippet: string } | null {
+  for (const c of caseItems) {
+    const match = detectTheme(c.justification);
+    if (match) return { caseId: c.id, snippet: match.snippet };
+  }
+  return null;
+}
 
 function bandChipStyle(band: DimensionScore["band"]): CSSProperties {
   if (band === "Strong") {
@@ -606,6 +794,11 @@ export default async function ReportPage({ params }: PageProps) {
   if (assessment.status !== "completed") {
     redirect("/dashboard");
   }
+
+  // Deterministic per-person seed for the multi-variant narrative engine —
+  // same person always sees the same phrasing on reload, different people
+  // see different variants within the same interpretive bucket.
+  const seed = seedFromId(assessment.id);
 
   const scoreData = (assessment.scores || {}) as CoachingScoreResult;
   const p1Time = scoreData.p1Formatted || "Time out";
@@ -711,10 +904,37 @@ export default async function ReportPage({ params }: PageProps) {
   const growthDim = nonNullDims.length < 2 ? null : growthDimRaw;
 
   const band = Math.max(10, Math.round(scoreData.p1Secs * 0.1));
-  const verdictText = buildVerdict(scoreData, guidance, judgment, band);
-  const dosDonts = buildDosAndDonts(guidance, judgment, dimensionScores);
+  const verdictText = buildVerdict(scoreData, guidance, judgment, band, seed);
+  const dosDonts = buildDosAndDonts(guidance, judgment, strengthDim, growthDim, seed);
   const developmentActions = growthDim ? ACTION_PLANS[growthDim.key] : FALLBACK_ACTIONS;
   const developmentPlanLabel = growthDim ? growthDim.label : "Completing the exercise";
+  const developmentScore = growthDim ? growthDim.score : compositeScore ?? 0;
+
+  const dimCtx: DimContext = {
+    avgJustificationWords,
+    avgLearningWords,
+    guidanceSpeedPct: guidance.speedImprovementPct,
+    p1Time,
+    p2Time,
+  };
+
+  const guidanceNarrative = buildGuidanceNarrative(guidance, seed);
+  const phase1Narrative = buildPhaseNarrative("Phase 1", p1Pace, seed, 2);
+  const phase2Narrative = `${buildPhaseNarrative("Phase 2", p2Pace, seed, 3)} ${phaseContrastClause(p1Pace, p2Pace)}`;
+
+  // Rule 4 cross-reference for the Development Plan: the first case (in
+  // order) whose justification matched a theme keyword, quoted back by name.
+  const themeCallback = findFirstThemeAcrossCases(caseItems);
+  const crossRefSuffix = themeCallback
+    ? ` It's also worth noting that elsewhere in this attempt — in your Case ${themeCallback.caseId} justification — you wrote "${themeCallback.snippet}", which shows the same kind of close attention this plan is asking you to bring to your own pace and reasoning.`
+    : "";
+
+  const devPlanIntroVariants = [
+    `Three actions tied to ${developmentPlanLabel} — the dimension with the most room to grow from this attempt.`,
+    `${developmentPlanLabel} came out lowest on your five-dimension read, so these three actions are built around closing that specific gap.`,
+    `These three actions all target the same place: ${developmentPlanLabel}, the dimension with the most room to grow from this attempt.`,
+  ];
+  const devPlanIntro = pickVariant(devPlanIntroVariants, seed, 9);
 
   // ============================================================
   // Deterministic Height-Based Pagination for Flowing Pages
@@ -729,7 +949,7 @@ export default async function ReportPage({ params }: PageProps) {
 
   // 2. 5 Judgment Case Commentary Cards
   for (const c of caseItems) {
-    const commentary = caseCommentary(c.choice, c.name, c.justification);
+    const commentary = caseCommentary(c.choice, c.name, c.justification, seed, c.id);
     const lines = Math.ceil(commentary.length / 95) || 1;
     const estHeight = 100 + lines * 20;
     allFlowItems.push({
@@ -1206,7 +1426,7 @@ export default async function ReportPage({ params }: PageProps) {
                 What your pace suggests
               </div>
               <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.55, margin: 0 }}>
-                {trendSentence(p1Pace.trend, "Phase 1")} {orientationSentence(p1Pace, "Phase 1")}
+                {phase1Narrative}
               </p>
             </div>
 
@@ -1258,8 +1478,7 @@ export default async function ReportPage({ params }: PageProps) {
                 What your pace suggests
               </div>
               <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.55, margin: 0 }}>
-                {trendSentence(p2Pace.trend, "Phase 2")} {orientationSentence(p2Pace, "Phase 2")}{" "}
-                {phaseContrastSentence(p1Pace, p2Pace)}
+                {phase2Narrative}
               </p>
             </div>
 
@@ -1301,26 +1520,7 @@ export default async function ReportPage({ params }: PageProps) {
                 marginBottom: "10px",
               }}
             >
-              <p style={{ fontSize: "12px", color: "#1e3a8a", lineHeight: 1.6, margin: 0 }}>
-                {guidance.profile === "incomplete" ? (
-                  "One or both timed phases weren't completed, so a speed-based guidance-response profile can't be computed from this attempt."
-                ) : (
-                  <>
-                    Phase 2 was {guidance.speedImprovementPct !== null ? `${Math.abs(guidance.speedImprovementPct)}% ` : ""}
-                    {scoreData.diffSecs >= 0 ? "faster" : "slower"} than Phase 1 —{" "}
-                    {Math.abs(scoreData.diffSecs) <= band
-                      ? `within the exercise's own ${band}-second threshold for a meaningful difference, so the two phases read as comparable.`
-                      : `outside the exercise's own ${band}-second threshold for a meaningful difference.`}
-                    {guidance.consistencyDeltaPct !== null && (
-                      <>
-                        {" "}
-                        Your pace was also about {Math.abs(guidance.consistencyDeltaPct)}%{" "}
-                        {guidance.consistencyDeltaPct > 0 ? "steadier" : "less steady"} in Phase 2 than Phase 1.
-                      </>
-                    )}
-                  </>
-                )}
-              </p>
+              <p style={{ fontSize: "12px", color: "#1e3a8a", lineHeight: 1.6, margin: 0 }}>{guidanceNarrative}</p>
             </div>
 
             <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "10px 16px", marginBottom: "10px" }}>
@@ -1632,7 +1832,7 @@ export default async function ReportPage({ params }: PageProps) {
                   <>
                     <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>{strengthDim.label}</div>
                     <p style={{ fontSize: "12px", color: "#14532d", lineHeight: 1.6, margin: 0 }}>
-                      {DIMENSION_STRENGTH_COPY[strengthDim.key](strengthDim.score)}
+                      {buildStrengthText(strengthDim, dimCtx, seed)}
                     </p>
                   </>
                 ) : (
@@ -1650,7 +1850,7 @@ export default async function ReportPage({ params }: PageProps) {
                   <>
                     <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>{growthDim.label}</div>
                     <p style={{ fontSize: "12px", color: "#7c2d12", lineHeight: 1.6, margin: 0 }}>
-                      {DIMENSION_GROWTH_COPY[growthDim.key](growthDim.score)}
+                      {buildGrowthText(growthDim, dimCtx, seed)}
                     </p>
                   </>
                 ) : (
@@ -1749,9 +1949,7 @@ export default async function ReportPage({ params }: PageProps) {
               <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
                 Your Development Plan
               </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0 }}>
-                Three actions tied to {developmentPlanLabel} — the dimension with the most room to grow from this attempt.
-              </p>
+              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0 }}>{devPlanIntro}</p>
             </div>
 
             <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
@@ -1781,7 +1979,7 @@ export default async function ReportPage({ params }: PageProps) {
                   <div style={{ display: "flex", flexDirection: "column", gap: "4px", paddingLeft: "30px" }}>
                     <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
                       <strong style={{ color: "#1e40af" }}>Why it matters: </strong>
-                      {a.why}
+                      {renderWhy(a.why, developmentPlanLabel, developmentScore, idx === 0 ? crossRefSuffix : "")}
                     </div>
                     <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
                       <strong style={{ color: "#15803d" }}>How you&apos;ll know it&apos;s working: </strong>

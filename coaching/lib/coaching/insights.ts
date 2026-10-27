@@ -1,4 +1,5 @@
 import "server-only";
+import { detectTheme, pickVariant, THEME_CLAUSES } from "./narrativeEngine";
 
 // Report-only interpretive layer, built exclusively from data this tool
 // actually captures in an attempt (phase times, per-number found-timestamps,
@@ -298,14 +299,44 @@ function truncateToWordBoundary(text: string, maxLen: number): string {
   return `${base}…`;
 }
 
-export function caseCommentary(choice: "c" | "s" | "b", name: string, justification: string): string {
+// Keyword-reactive case commentary (Rule 3): scans the justification for theme
+// keywords first, and when found, works the actual matched snippet into the
+// sentence — so it reads like someone looked at what was written, not just
+// the multiple-choice selection. Falls back to a "beyond a quick label" read
+// for longer untagged justifications, or the plain choice-framing sentence
+// for short ones. `seed`/`caseId` pick a deterministic-per-person theme-clause
+// variant (see narrativeEngine.ts).
+export function caseCommentary(
+  choice: "c" | "s" | "b",
+  name: string,
+  justification: string,
+  seed: number,
+  caseId: number
+): string {
   const quote = truncateToWordBoundary(justification, 150);
 
-  if (choice === "c") {
-    return `For ${name}, you chose Coaching. In your own words: "${quote}" — this reads as treating the situation as a capability- or confidence-building moment rather than a problem needing correction.`;
+  const choiceFraming = (() => {
+    if (choice === "c") {
+      return `For ${name}, you chose Coaching. In your own words: "${quote}" — this reads as treating the situation as a capability- or confidence-building moment rather than a problem needing correction.`;
+    }
+    if (choice === "s") {
+      return `For ${name}, you chose Counseling. In your own words: "${quote}" — this reads as treating the situation as one needing direct support or correction rather than skill development.`;
+    }
+    return `For ${name}, you chose Both. In your own words: "${quote}" — this reads as holding the situation's complexity rather than reducing it to a single lever — seeing room for both support and correction at once.`;
+  })();
+
+  const match = detectTheme(justification);
+  if (match) {
+    const clauseTemplate = pickVariant(THEME_CLAUSES[match.theme], seed, 10 + caseId);
+    const clause = clauseTemplate.replace("{snippet}", match.snippet);
+    return `${choiceFraming} ${clause}`;
   }
-  if (choice === "s") {
-    return `For ${name}, you chose Counseling. In your own words: "${quote}" — this reads as treating the situation as one needing direct support or correction rather than skill development.`;
+
+  const words = justification.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 20) {
+    const lead = words.slice(0, 15).join(" ");
+    return `Your reasoning here went beyond a quick label — "${lead}…" shows you were weighing specifics, not just picking a category.`;
   }
-  return `For ${name}, you chose Both. In your own words: "${quote}" — this reads as holding the situation's complexity rather than reducing it to a single lever — seeing room for both support and correction at once.`;
+
+  return choiceFraming;
 }
