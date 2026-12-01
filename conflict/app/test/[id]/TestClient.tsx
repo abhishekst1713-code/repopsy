@@ -67,6 +67,7 @@ export function TestClient({
   const [isStarting, setIsStarting] = useState(false);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [unansweredWarning, setUnansweredWarning] = useState(false);
 
   const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
   const autoAdvanceTimerRef = useRef<NodeJS.Timeout | null>(null);
@@ -167,6 +168,7 @@ export function TestClient({
 
       const nextResponses = { ...responses, [currentStatement.id]: value };
       setResponses(nextResponses);
+      setUnansweredWarning(false);
 
       // Debounced server save
       if (debounceTimerRef.current) {
@@ -479,32 +481,55 @@ export function TestClient({
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() =>
-                  setCurrentIndex((prev) =>
-                    Math.min(statements.length - 1, prev + 1)
-                  )
-                }
-                disabled={currentIndex === statements.length - 1 || currentAnswer === undefined}
+                onClick={() => {
+                  if (currentAnswer === undefined) {
+                    setUnansweredWarning(true);
+                    return;
+                  }
+                  setUnansweredWarning(false);
+                  setCurrentIndex((prev) => Math.min(statements.length - 1, prev + 1));
+                }}
+                disabled={currentIndex === statements.length - 1}
                 style={{ padding: "8px 16px", fontSize: "13px" }}
               >
                 Next →
               </button>
             </div>
 
-            {/* Sync status */}
+            {/* Unanswered warning */}
             <div>
-              {saveStatus === "saving" && (
-                <span className={styles.statusNotice}>Saving ratings…</span>
-              )}
-              {saveStatus === "saved" && (
-                <span className={`${styles.statusNotice} ${styles.statusNoticeSuccess}`}>
-                  ✓ Saved
+              {unansweredWarning && (
+                <span
+                  style={{
+                    fontSize: "12.5px",
+                    color: "#b45309",
+                    background: "#fffbeb",
+                    border: "1px solid #fcd34d",
+                    borderRadius: "6px",
+                    padding: "5px 10px",
+                    display: "inline-block",
+                    animation: "shake 0.3s ease",
+                  }}
+                >
+                  ⚠ Please rate this statement before moving on.
                 </span>
               )}
-              {saveStatus === "error" && (
-                <span className={`${styles.statusNotice} ${styles.statusNoticeError}`}>
-                  ⚠ Sync error
-                </span>
+              {!unansweredWarning && (
+                <>
+                  {saveStatus === "saving" && (
+                    <span className={styles.statusNotice}>Saving ratings…</span>
+                  )}
+                  {saveStatus === "saved" && (
+                    <span className={`${styles.statusNotice} ${styles.statusNoticeSuccess}`}>
+                      ✓ Saved
+                    </span>
+                  )}
+                  {saveStatus === "error" && (
+                    <span className={`${styles.statusNotice} ${styles.statusNoticeError}`}>
+                      ⚠ Sync error
+                    </span>
+                  )}
+                </>
               )}
             </div>
           </div>

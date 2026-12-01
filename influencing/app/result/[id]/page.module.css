@@ -1,202 +1,456 @@
-.pageContainer {
+/* Result dashboard — /result/[id] only.
+   One hue (H≈220) and white. Every colour below is a step on that one scale;
+   nothing grey, nothing from a second hue. State is carried by depth of blue. */
+
+.shell {
+  --b0: #f5f8ff;
+  --b1: #e8f0fe;
+  --b2: #d3e2fd;
+  --b3: #a9c6fa;
+  --b4: #7aa5f5;
+  --b5: #4a82ee;
+  --b6: #1a56db;
+  --b7: #1446b0;
+  --b8: #0f3585;
+  --b9: #0a2454;
+
+  --ink: #0a2454;
+  --inkSoft: #46608f;
+  --inkFaint: #8ea8d4;
+
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background: var(--b0);
+  color: var(--ink);
 }
 
-/* 8-GAUGE INSTRUMENT CARD */
-.instrumentCard {
-  background-color: rgba(10, 22, 40, 0.7);
-  border: 1.5px solid rgba(59, 130, 246, 0.25);
-  border-radius: 14px;
-  padding: 32px 28px;
-}
-
-.gaugesContainer {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.scaleHeader {
-  display: flex;
-  align-items: center;
-  padding-bottom: 8px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.scaleAxis {
-  flex: 1;
-  position: relative;
-  height: 20px;
-  margin: 0 16px;
-}
-
-.scaleNum {
-  position: absolute;
-  transform: translateX(-50%);
-  font-size: 11px;
-  color: #798bb7;
-}
-
-.scaleZero {
-  color: var(--b400);
-  font-weight: 700;
-}
-
-.groupBlock {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-}
-
-.groupTitle {
-  font-size: 12px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  color: var(--b300);
-  margin-bottom: 4px;
-}
-
-.groupGauges {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.gaugeRow {
-  display: flex;
-  align-items: center;
-  height: 38px;
-}
-
-.gaugeLabelCol {
-  width: 180px;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+/* ---------- compact title bar (replaces the full-screen hero) ---------- */
+.titleBar {
+  background: linear-gradient(104deg, var(--b9) 0%, var(--b8) 52%, var(--b7) 100%);
+  color: #fff;
+  padding: 18px 0 19px;
   flex-shrink: 0;
 }
 
-.styleName {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: #c8d3ee;
+.titleInner {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 28px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 28px;
 }
 
-.dominantStyleName {
-  color: var(--b300);
+.eyebrow {
+  font-size: 10px;
   font-weight: 700;
-}
-
-.dominantTag {
-  font-size: 9px;
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  padding: 2px 6px;
-  border-radius: 4px;
-  background-color: rgba(59, 130, 246, 0.2);
-  color: var(--b300);
-  font-family: 'IBM Plex Mono', monospace;
-  font-weight: 700;
+  color: var(--b3);
+  margin-bottom: 5px;
 }
 
-.gaugeTrackContainer {
-  flex: 1;
-  margin: 0 16px;
-  height: 24px;
+.title {
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.12;
+  margin: 0 0 5px;
+  color: #fff;
+}
+
+.subtitle {
+  font-size: 12.5px;
+  color: var(--b2);
+  margin: 0;
+  line-height: 1.45;
+}
+
+.actions {
   display: flex;
   align-items: center;
+  gap: 14px;
 }
 
-.gaugeTrack {
+.ctaWrap {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+}
+
+/* ---------- the call to action ---------- */
+.cta {
   position: relative;
-  width: 100%;
-  height: 14px;
-  background-color: rgba(255, 255, 255, 0.08);
-  border-radius: 3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 13px 30px;
+  border-radius: 11px;
+  border: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  overflow: hidden;
+  isolation: isolate;
+  background: linear-gradient(135deg, var(--b5) 0%, var(--b6) 48%, var(--b7) 100%);
+  box-shadow: 0 10px 26px -6px rgba(26, 86, 219, 0.78), 0 2px 6px rgba(10, 36, 84, 0.4);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
-.tick {
+.cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 16px 34px -6px rgba(26, 86, 219, 0.9), 0 3px 8px rgba(10, 36, 84, 0.45);
+}
+
+.cta:active {
+  transform: translateY(0);
+}
+
+/* slow pulse ring */
+.cta::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid var(--b4);
+  animation: ctaPulse 2.6s ease-out infinite;
+  z-index: -1;
+}
+
+/* sheen travelling across the face */
+.cta::after {
+  content: "";
   position: absolute;
   top: 0;
   bottom: 0;
-  width: 1px;
-  background-color: rgba(255, 255, 255, 0.12);
-  transform: translateX(-50%);
+  width: 42%;
+  left: -55%;
+  background: linear-gradient(100deg, transparent 0%, rgba(255, 255, 255, 0.42) 50%, transparent 100%);
+  transform: skewX(-18deg);
+  animation: ctaSheen 3.4s ease-in-out infinite;
 }
 
-.zeroTick {
-  background-color: var(--b400);
-  opacity: 0.8;
-  width: 2px;
-}
-
-.zeroLine {
-  position: absolute;
-  top: -4px;
-  bottom: -4px;
-  width: 2px;
-  background-color: var(--b400);
-  transform: translateX(-50%);
-  z-index: 2;
-}
-
-.gaugeBar {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  border-radius: 2px;
-  z-index: 1;
-  transform-origin: left center;
-  animation: fillFromZero 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-}
-
-@keyframes fillFromZero {
-  from {
-    transform: scaleX(0);
+@keyframes ctaPulse {
+  0% {
+    opacity: 0.85;
+    transform: scale(1);
   }
-  to {
-    transform: scaleX(1);
+  70% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.14);
+  }
+}
+
+@keyframes ctaSheen {
+  0% {
+    left: -55%;
+  }
+  55% {
+    left: 125%;
+  }
+  100% {
+    left: 125%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gaugeBar {
-    animation: none !important;
+  .cta::before,
+  .cta::after {
+    animation: none;
+  }
+  .cta::before {
+    opacity: 0.5;
+  }
+  .cta::after {
+    display: none;
+  }
+  .cta:hover {
+    transform: none;
   }
 }
 
-.regularBar {
-  background-color: #3b5998;
+.ctaNote {
+  font-size: 10px;
+  color: var(--b3);
+  text-align: center;
+  letter-spacing: 0.01em;
 }
 
-.dominantBar {
-  background-color: var(--b500);
-  box-shadow: 0 0 12px rgba(59, 130, 246, 0.5);
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  padding: 12px 20px;
+  border-radius: 11px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--b2);
+  text-decoration: none;
+  border: 1px solid rgba(169, 198, 250, 0.42);
+  background: rgba(169, 198, 250, 0.1);
+  transition: background 0.16s ease, color 0.16s ease;
+  white-space: nowrap;
 }
 
-.gaugeScoreCol {
-  width: 48px;
-  text-align: right;
-  flex-shrink: 0;
+.secondary:hover {
+  background: rgba(169, 198, 250, 0.2);
+  color: #fff;
 }
 
-.scoreNumber {
-  font-size: 14px;
+/* ---------- 12-column page grid ---------- */
+.main {
+  flex: 1;
+  max-width: 1320px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 22px 28px 26px;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: min-content;
+  gap: 18px;
+  align-content: start;
+}
+
+.span3 {
+  grid-column: span 3;
+}
+.span4 {
+  grid-column: span 4;
+}
+.span7 {
+  grid-column: span 7;
+}
+.span5 {
+  grid-column: span 5;
+}
+.span6 {
+  grid-column: span 6;
+}
+.span12 {
+  grid-column: 1 / -1;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--b2);
+  border-radius: 13px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 2px rgba(10, 36, 84, 0.04);
+  display: flex;
+  flex-direction: column;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.cardTitle {
+  font-size: 14.5px;
   font-weight: 700;
-  color: #c8d3ee;
+  color: var(--ink);
+  letter-spacing: 0.01em;
 }
 
-.dominantScore {
-  color: var(--b300);
+.cardHint {
+  font-size: 9.5px;
+  color: var(--inkFaint);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-weight: 700;
 }
 
-@media (max-width: 640px) {
-  .gaugeLabelCol {
-    width: 120px;
-  }
+/* ---------- KPI tiles ---------- */
+.kpi {
+  background: #fff;
+  border: 1px solid var(--b2);
+  border-radius: 13px;
+  padding: 19px 21px 20px;
+  display: grid;
+  grid-template-rows: 17px auto 17px;
+  align-content: start;
+  gap: 3px;
+  box-shadow: 0 1px 2px rgba(10, 36, 84, 0.04);
+}
 
-  .styleName {
-    font-size: 12px;
-  }
+.kpiAccent {
+  background: linear-gradient(135deg, var(--b8) 0%, var(--b7) 100%);
+  border-color: var(--b8);
+}
+
+.kpiLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--inkFaint);
+  line-height: 1.6;
+}
+
+.kpiAccent .kpiLabel {
+  color: var(--b3);
+}
+
+.kpiValue {
+  font-size: 27px;
+  font-weight: 700;
+  color: var(--b8);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+
+.kpiAccent .kpiValue {
+  color: #fff;
+}
+
+.kpiMeta {
+  font-size: 11.5px;
+  color: var(--inkSoft);
+  font-family: "IBM Plex Mono", monospace;
+  line-height: 1.5;
+}
+
+.kpiAccent .kpiMeta {
+  color: var(--b2);
+}
+
+/* ---------- charts ---------- */
+.chartPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.chartCol {
+  display: flex;
+  flex-direction: column;
+}
+
+.chartColLabel {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--b6);
+  text-align: center;
+  padding: 6px 0 7px;
+  background: var(--b0);
+  border-radius: 7px;
+  margin-bottom: 7px;
+}
+
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  font-size: 10.5px;
+  color: var(--inkSoft);
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 5px;
+  vertical-align: -1px;
+}
+
+.swatchSolid {
+  background: #0f3585;
+}
+
+.swatchLight {
+  background: #7aa5f5;
+}
+
+.legendNote {
+  margin-left: auto;
+  color: var(--inkFaint);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 9px;
+}
+
+/* ---------- feedback panels ---------- */
+.panelGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.panel {
+  background: #fff;
+  border: 1px solid var(--b2);
+  border-left: 3px solid var(--b6);
+  border-radius: 0 11px 11px 0;
+  padding: 19px 22px 20px;
+  box-shadow: 0 1px 2px rgba(10, 36, 84, 0.04);
+}
+
+.panelTitle {
+  font-size: 13.8px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 7px;
+}
+
+.panelText {
+  font-size: 12.8px;
+  color: var(--inkSoft);
+  line-height: 1.7;
+  margin: 0;
+}
+
+/* a value called out inside panel prose, still on the one scale */
+.chip {
+  display: inline-block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--b7);
+  background: var(--b1);
+  border-radius: 4px;
+  padding: 1px 6px;
+}
+
+/* Each column chart gets its own panel and tone, so side by side they read as
+   two series rather than one chart repeated. */
+.chartCol {
+  border-radius: 10px;
+  padding: 10px 10px 8px;
+  border: 1px solid var(--b2);
+}
+
+.chartColDeep {
+  background: #fff;
+  border-color: var(--b3);
+}
+
+.chartColLight {
+  background: var(--b0);
+  border-color: var(--b2);
+}
+
+.chartColLabelDeep {
+  background: var(--b8);
+  color: #fff;
+}
+
+.chartColLabelLight {
+  background: var(--b2);
+  color: var(--b7);
 }

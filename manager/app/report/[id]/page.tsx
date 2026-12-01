@@ -1,33 +1,17 @@
 import { createClient } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
 import Image from "next/image";
-import { STYLE_DESCRIPTIONS, MORE_EFFECTIVE_STYLES, LESS_EFFECTIVE_STYLES } from "@/lib/manager/styles";
 import { TOOL_SUITE } from "@/lib/report/toolSuite";
+import { buildReportModel } from "@/lib/manager/reportModel";
 import { CoverWave } from "@/components/report/CoverWave";
 import { InfopaceLogo } from "@/components/ui/InfopaceLogo";
 import { ReportToolbar } from "./ReportToolbar";
+import { ReportMiddle } from "./ReportMiddle";
 import styles from "./page.module.css";
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
-
-interface ReportStyleItem {
-  name: string;
-  row: number;
-  raw: number;
-  cf: number;
-  final: number;
-  isDominant: boolean;
-  effectiveness: "more" | "less";
-}
-
-const STYLE_PAIRS: [string, string][] = [
-  ["Deserter", "Bureaucrat"],
-  ["Missionary", "Developer"],
-  ["Autocrat", "Benevolent Autocrat"],
-  ["Compromiser", "Executive"],
-];
 
 export default async function ReportPage({ params }: PageProps) {
   const { id } = await params;
@@ -77,20 +61,6 @@ export default async function ReportPage({ params }: PageProps) {
   const stopList: string[] = (reflections?.stop || []).filter((s: string) => s && s.trim());
   const hasLearningPage = learningList.length > 0 || keepList.length > 0 || stopList.length > 0;
 
-  const totalPages = hasLearningPage ? 9 : 8;
-  const disclaimerPageNum = hasLearningPage ? 7 : 6;
-  const aboutPageNum = hasLearningPage ? 8 : 7;
-  const thankYouPageNum = hasLearningPage ? 9 : 8;
-
-  const scores = assessment.scores;
-  const dominantStyles: string[] = assessment.dominant_styles || [];
-  const stylesList: ReportStyleItem[] = scores?.styles || [];
-  const grid: number[][] = scores?.grid || [];
-  const onesPerRow: number[] = scores?.onesPerRow || [];
-  const twosPerColumn: number[] = scores?.twosPerColumn || [];
-  const total1s: number = scores?.total1s || 0;
-  const total2s: number = scores?.total2s || 0;
-
   const completionDate = assessment.completed_at || assessment.created_at || new Date().toISOString();
   const formattedDate = new Date(completionDate).toLocaleDateString("en-US", {
     year: "numeric",
@@ -98,207 +68,47 @@ export default async function ReportPage({ params }: PageProps) {
     day: "numeric",
   });
 
-  // Dominant title
-  let dominantTitle = "";
-  if (dominantStyles.length === 1) {
-    dominantTitle = dominantStyles[0];
-  } else if (dominantStyles.length === 2) {
-    dominantTitle = `${dominantStyles[0]} and ${dominantStyles[1]}, tied`;
-  } else if (dominantStyles.length > 2) {
-    dominantTitle = `${dominantStyles.slice(0, -1).join(", ")} and ${dominantStyles[dominantStyles.length - 1]}, tied`;
-  }
+  // Rule-based analysis of the stored scoring result. buildReportModel only
+  // reads `scores`; it never recomputes raw scores, correction factors,
+  // final scores or the dominant-style selection.
+  const model = buildReportModel(assessment.scores, assessment.dominant_styles);
 
-  // Scale calculations for static gauge (-4 to +11)
-  const minVal = -4;
-  const maxVal = 11;
-  const range = maxVal - minVal;
-  const zeroPct = ((0 - minVal) / range) * 100;
+  // Page order. Page 1 (cover), page 2 (tool suite) and the final three pages
+  // are fixed. Everything between them is the redesigned analysis.
+  const middleTitles = model
+    ? [
+        "Table of Contents",
+        "Executive Summary",
+        "Profile at a Glance — your profile in one view",
+        "Technical Record — how your profile was scored",
+        "Technical Record — your 64 choices in full",
+        "Style Interpretation — the four less-effective styles",
+        "Style Interpretation — the four more-effective styles",
+        "Interpretive Summary — reading the profile as a whole",
+        "Behavioural Patterns — orientation and dominant pattern",
+        "Behavioural Patterns — management implications",
+        "Development Plan — priorities and evidence",
+        "Development Plan — your 30-day roadmap",
+      ]
+    : [];
 
-  // Compute competition rankings for all styles (1, 2, 2, 4...)
-  const sortedByFinal = [...stylesList].sort((a, b) => b.final - a.final);
-  const rankedStyles: (ReportStyleItem & { rank: number })[] = [];
-  for (let i = 0; i < sortedByFinal.length; i++) {
-    if (i === 0) {
-      rankedStyles.push({ ...sortedByFinal[i], rank: 1 });
-    } else {
-      const prev = rankedStyles[i - 1];
-      const prevItem = sortedByFinal[i - 1];
-      if (sortedByFinal[i].final === prevItem.final) {
-        rankedStyles.push({ ...sortedByFinal[i], rank: prev.rank });
-      } else {
-        rankedStyles.push({ ...sortedByFinal[i], rank: i + 1 });
-      }
-    }
-  }
-
-  // Top three styles: ranked #1, #2, #3 (ties get same rank number and both shown; if >3 tie, show all tied ones)
-  const topStyles = rankedStyles.filter((s) => s.rank <= 3);
-
-  // TOC items for Page 2
-  const tocItems: { page: number; title: string }[] = [
-    {
-      page: 3,
-      title: "Your management style profile — your dominant style and all eight scores",
-    },
-    {
-      page: 4,
-      title: "The eight styles — what each style describes, with your score",
-    },
-    {
-      page: 5,
-      title: "Response sheet & correction factors — how your scores were calculated",
-    },
-    ...(hasLearningPage
-      ? [
-          {
-            page: 6,
-            title: "Your learning — the notes you added after the exercise",
-          },
-        ]
-      : []),
-    {
-      page: aboutPageNum,
-      title: "About Infopace and contact details",
-    },
+  const pageTitles: string[] = [
+    "Cover & participant details",
+    "Our Psychometric Tool Suite",
+    ...middleTitles,
+    ...(hasLearningPage ? ["Your Learning — the notes you added after the exercise"] : []),
+    "Disclaimer, Privacy and Terms",
+    "About Infopace Management",
+    "Thank you and contact information",
   ];
 
-  const renderGauge = (item: ReportStyleItem) => {
-    const val = item.final;
-    let barLeft = zeroPct;
-    let barWidth = 0;
-
-    if (val >= 0) {
-      barLeft = zeroPct;
-      barWidth = (val / range) * 100;
-    } else {
-      const leftVal = ((val - minVal) / range) * 100;
-      barLeft = leftVal;
-      barWidth = (Math.abs(val) / range) * 100;
-    }
-
-    return (
-      <div key={item.name} className={styles.gaugeRow}>
-        <div className={styles.gaugeLabel}>
-          <span className={item.isDominant ? styles.gaugeLabelDominant : ""}>{item.name}</span>
-          {item.isDominant && <span className={styles.dominantTag}>Dominant</span>}
-        </div>
-        <div className={styles.gaugeTrackContainer}>
-          <div className={styles.gaugeTrack}>
-            <div className={styles.zeroLine} style={{ left: `${zeroPct}%` }} />
-            <div
-              className={`${styles.gaugeBar} ${
-                item.isDominant ? styles.dominantBar : styles.regularBar
-              }`}
-              style={{ left: `${barLeft}%`, width: `${barWidth}%` }}
-            />
-          </div>
-        </div>
-        <div className={`${styles.gaugeScore} mono`}>
-          {val > 0 ? `+${val}` : val}
-        </div>
-      </div>
-    );
-  };
-
-  const renderStyleCard = (styleName: string) => {
-    const rankedItem = rankedStyles.find((s) => s.name === styleName);
-    const scoreVal = rankedItem?.final ?? 0;
-    const isDom = rankedItem?.isDominant ?? false;
-    const rankNum = rankedItem?.rank ?? 8;
-    const rowIndex = rankedItem?.row ?? 0;
-    const rawScore = rankedItem?.raw ?? 0;
-    const cfScore = rankedItem?.cf ?? 0;
-    const rowAnswers = grid[rowIndex] || [];
-
-    let miniBarLeft = zeroPct;
-    let miniBarWidth = 0;
-    if (scoreVal >= 0) {
-      miniBarLeft = zeroPct;
-      miniBarWidth = (scoreVal / range) * 100;
-    } else {
-      miniBarLeft = ((scoreVal - minVal) / range) * 100;
-      miniBarWidth = (Math.abs(scoreVal) / range) * 100;
-    }
-
-    const cfFormatted = cfScore >= 0 ? `+${cfScore}` : `${cfScore}`;
-    const finalFormatted = scoreVal > 0 ? `+${scoreVal}` : `${scoreVal}`;
-
-    return (
-      <div
-        key={styleName}
-        className={`${styles.styleCardItem} ${
-          isDom ? styles.styleCardItemDominant : ""
-        }`}
-      >
-        <div className={styles.styleCardTopRow}>
-          <h4 className={`${styles.styleCardTitle} serif`}>
-            <span>{styleName}</span>
-            {isDom && <span className={styles.domBadge}>★ Dominant</span>}
-          </h4>
-          <div className={styles.styleCardMetaRow}>
-            <span className={`${styles.styleCardScore} mono`}>
-              Score {scoreVal > 0 ? `+${scoreVal}` : scoreVal}
-            </span>
-            <span className={`${styles.styleCardRank} mono`}>
-              #{rankNum} of 8
-            </span>
-          </div>
-        </div>
-
-        <div className={styles.styleMiniBarTrack}>
-          <div
-            className={styles.styleMiniZeroLine}
-            style={{ left: `${zeroPct}%` }}
-          />
-          <div
-            className={`${styles.styleMiniBar} ${
-              isDom ? styles.dominantBar : styles.regularBar
-            }`}
-            style={{ left: `${miniBarLeft}%`, width: `${miniBarWidth}%` }}
-          />
-        </div>
-
-        <p className={styles.styleCardDesc13}>
-          {STYLE_DESCRIPTIONS[styleName]}
-        </p>
-
-        <div className={styles.styleCardDivider} />
-
-        <div className={styles.styleCalcBlock}>
-          <div className={`${styles.styleCalcLine} mono`}>
-            Raw {rawScore} + correction {cfFormatted} = final {finalFormatted}
-          </div>
-          <div className={styles.styleChipsRow}>
-            {rowAnswers.map((ans, cIdx) => {
-              const pairNum = rowIndex * 8 + 1 + cIdx;
-              const isOne = ans === 1;
-              return (
-                <div
-                  key={pairNum}
-                  className={`${styles.pairChip} ${
-                    isOne ? styles.pairChipOne : styles.pairChipTwo
-                  }`}
-                >
-                  <span className={`${styles.pairChipNum} mono`}>{pairNum}</span>
-                  <span className={`${styles.pairChipAns} mono`}>{ans}</span>
-                </div>
-              );
-            })}
-          </div>
-          <div className={styles.styleChipsCaption}>
-            Your choice in each pair of this row (1 counts toward this style).
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  const moreEffective = stylesList.filter((s) =>
-    (MORE_EFFECTIVE_STYLES as readonly string[]).includes(s.name)
-  );
-  const lessEffective = stylesList.filter((s) =>
-    (LESS_EFFECTIVE_STYLES as readonly string[]).includes(s.name)
-  );
+  const totalPages = pageTitles.length;
+  const tocItems = pageTitles.map((title, i) => ({ page: i + 1, title }));
+  const middleStartPage = 3;
+  const learningPageNum = totalPages - 3;
+  const disclaimerPageNum = totalPages - 2;
+  const aboutPageNum = totalPages - 1;
+  const thankYouPageNum = totalPages;
 
   return (
     <div className={styles.reportViewport}>
@@ -351,8 +161,9 @@ export default async function ReportPage({ params }: PageProps) {
 
           <div className={styles.suitePageInner}>
             <div>
-              <div style={{ marginBottom: "12px" }}>
-                <InfopaceLogo height={32} />
+              <div className={styles.pageHeader} style={{ marginBottom: "14px" }}>
+                <InfopaceLogo height={30} />
+                <div className={`${styles.pageHeaderTitle} mono`}>Managerial Response Exercise</div>
               </div>
 
               <div
@@ -430,21 +241,6 @@ export default async function ReportPage({ params }: PageProps) {
               </div>
             </div>
 
-            {/* How to read this report box */}
-            <div className={styles.suiteTocBox}>
-              <div className={styles.suiteTocTitle}>How to read this report</div>
-              <div className={styles.suiteTocList}>
-                {tocItems.map((item) => (
-                  <div key={item.page} className={styles.suiteTocItem}>
-                    <span className={styles.suiteTocPage}>
-                      PAGE {String(item.page).padStart(2, "0")}
-                    </span>
-                    <span>{item.title}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
               <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
@@ -454,264 +250,15 @@ export default async function ReportPage({ params }: PageProps) {
           </div>
         </section>
 
-        {/* ================= PAGE 3: YOUR MANAGEMENT STYLE PROFILE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} />
-              <span className={`${styles.pageHeaderTitle} mono`}>
-                Managerial Style Profile
-              </span>
-            </div>
-
-            <div className={styles.pageContent}>
-              <div className={styles.eyebrow}>Profile Summary</div>
-              <h2 className={`${styles.pageHeading} serif`}>Your management style profile</h2>
-              <p className={styles.pageSub}>
-                Your dominant style is the style with the highest final score.
-              </p>
-
-              <div className={styles.dominantBanner}>
-                <span className={`${styles.dominantPill} mono`}>Your dominant style</span>
-                <h3 className={`${styles.dominantTitle} serif`}>{dominantTitle}</h3>
-                <div className={styles.dominantDescList}>
-                  {dominantStyles.map((styleName) => (
-                    <p key={styleName} className={styles.dominantDesc}>
-                      <strong>{styleName}:</strong> {STYLE_DESCRIPTIONS[styleName]}
-                    </p>
-                  ))}
-                </div>
-              </div>
-
-              <div className={styles.gaugeSection}>
-                <div className={styles.gaugeSectionHeader}>
-                  <span className={styles.gaugeSectionTitle}>Managerial style distribution</span>
-                  <span className={`${styles.gaugeScaleLabel} mono`}>Scale -4 to +11 (Zero baseline)</span>
-                </div>
-
-                <div className={styles.gaugeGroup}>
-                  <div className={styles.gaugeGroupTitle}>More effective styles</div>
-                  {moreEffective.map(renderGauge)}
-                </div>
-
-                <div className={styles.gaugeGroup} style={{ marginTop: "6px" }}>
-                  <div className={styles.gaugeGroupTitle}>Less effective styles</div>
-                  {lessEffective.map(renderGauge)}
-                </div>
-              </div>
-
-              {/* Your top three styles */}
-              <div className={styles.topStylesSection}>
-                <div className={styles.topStylesTitle}>Your top three styles</div>
-                <div className={styles.topStylesRow}>
-                  {topStyles.map((item) => (
-                    <div
-                      key={item.name}
-                      className={`${styles.topStyleCard} ${
-                        item.isDominant ? styles.topStyleCardDominant : ""
-                      }`}
-                    >
-                      <div className={styles.topStyleCardHeader}>
-                        <span className={`${styles.topStyleRank} mono`}>#{item.rank}</span>
-                        <span className={`${styles.topStyleScore} mono`}>
-                          {item.final > 0 ? `+${item.final}` : item.final}
-                        </span>
-                      </div>
-                      <div className={`${styles.topStyleName} serif`}>{item.name}</div>
-                      <p className={styles.topStyleDesc}>{STYLE_DESCRIPTIONS[item.name]}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* How to read your scores box */}
-              <div className={styles.howToReadScoresBox}>
-                <div className={styles.howToReadScoresTitle}>How to read your scores</div>
-                <ul className={styles.howToReadScoresList}>
-                  <li>
-                    <span className={styles.bulletDot}>•</span>
-                    <span>
-                      Each style&apos;s raw score is the number of times you chose statement 1 in its row of eight pairs, so it ranges from 0 to 8.
-                    </span>
-                  </li>
-                  <li>
-                    <span className={styles.bulletDot}>•</span>
-                    <span>
-                      A fixed correction factor is added to each raw score to give the final score, so final scores range from −4 to +11.
-                    </span>
-                  </li>
-                  <li>
-                    <span className={styles.bulletDot}>•</span>
-                    <span>
-                      Bars start at zero. A bar to the left of the zero line is a negative score.
-                    </span>
-                  </li>
-                  <li>
-                    <span className={styles.bulletDot}>•</span>
-                    <span>
-                      Your dominant style is the style with the highest final score. If styles tie, all of them are shown.
-                    </span>
-                  </li>
-                </ul>
-              </div>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 03 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 4: THE EIGHT STYLES ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} />
-              <span className={`${styles.pageHeaderTitle} mono`}>
-                The Eight Styles
-              </span>
-            </div>
-
-            <div className={styles.pageContent}>
-              <div className={styles.eyebrow}>Framework Overview</div>
-              <h2 className={`${styles.pageHeading} serif`}>The eight styles</h2>
-              <p className={styles.pageSub} style={{ marginBottom: "10px" }}>
-                The exercise categorizes managerial behavior into eight styles based on task orientation, relationship orientation, and situational effectiveness.
-              </p>
-
-              {/* Column labels */}
-              <div className={styles.stylesColumnsHeader}>
-                <div className={styles.stylesColumnLabel}>Less effective styles</div>
-                <div className={styles.stylesColumnLabel}>More effective styles</div>
-              </div>
-
-              {/* 2 columns x 4 rows grid */}
-              <div className={styles.eightStylesGrid}>
-                {STYLE_PAIRS.map(([leftStyle, rightStyle]) => (
-                  <div key={`${leftStyle}-${rightStyle}`} style={{ display: "contents" }}>
-                    {renderStyleCard(leftStyle)}
-                    {renderStyleCard(rightStyle)}
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 04 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 5: RESPONSE SHEET & CORRECTION FACTORS ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} />
-              <span className={`${styles.pageHeaderTitle} mono`}>
-                Scoring Breakdown
-              </span>
-            </div>
-
-            <div className={styles.pageContent}>
-              <div className={styles.eyebrow}>Response Analysis</div>
-              <h2 className={`${styles.pageHeading} serif`}>Response sheet & correction factors</h2>
-              <p className={styles.cfIntro}>
-                Your raw score for each style is the number of times you chose statement 1 in that row. A fixed correction factor is added to give the final score.
-              </p>
-
-              <div className={styles.sectionSubTitle}>8 × 8 Selection matrix</div>
-              <table className={styles.sheetTable}>
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    {Array.from({ length: 8 }, (_, c) => (
-                      <th key={c} className="mono">C{c + 1}</th>
-                    ))}
-                    <th className="mono">1&apos;s</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {grid.map((row, rIdx) => (
-                    <tr key={rIdx}>
-                      <td className="mono">R{rIdx + 1}</td>
-                      {row.map((val, cIdx) => (
-                        <td key={cIdx} className="mono">
-                          {val}
-                        </td>
-                      ))}
-                      <td className={`${styles.sheetBoldCell} mono`}>
-                        {onesPerRow[rIdx]}
-                      </td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td className="mono">2&apos;s</td>
-                    {twosPerColumn.map((val, cIdx) => (
-                      <td key={cIdx} className={`${styles.sheetBoldCell} mono`}>
-                        {val}
-                      </td>
-                    ))}
-                    {/* Bottom-right cell of 2's row */}
-                    <td></td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div className={styles.sheetTotalsRow}>
-                <span className="mono">Total 1&apos;s: <strong>{total1s}</strong></span>
-                <span className="mono">Total 2&apos;s: <strong>{total2s}</strong></span>
-              </div>
-
-              <div className={styles.sectionSubTitle}>Correction factor table</div>
-              <table className={styles.cfTable}>
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    <th>Style</th>
-                    <th style={{ textAlign: "center" }}>Raw (1&apos;s)</th>
-                    <th style={{ textAlign: "center" }}>Correction factor</th>
-                    <th style={{ textAlign: "right" }}>Final score</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {stylesList.map((item) => (
-                    <tr
-                      key={item.name}
-                      className={item.isDominant ? styles.cfDominantRow : ""}
-                    >
-                      <td className="mono">Row {item.row + 1}</td>
-                      <td>
-                        {item.name} {item.isDominant ? "(Dominant)" : ""}
-                      </td>
-                      <td className="mono" style={{ textAlign: "center" }}>
-                        {item.raw}
-                      </td>
-                      <td className="mono" style={{ textAlign: "center" }}>
-                        {item.cf > 0 ? `+${item.cf}` : item.cf}
-                      </td>
-                      <td className="mono" style={{ textAlign: "right" }}>
-                        {item.final > 0 ? `+${item.final}` : item.final}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 05 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
+        {/* ========= REDESIGNED MIDDLE CONTENT: TOC + NINE ANALYSIS PAGES ========= */}
+        {model && (
+          <ReportMiddle
+            model={model}
+            tocItems={tocItems}
+            startPage={middleStartPage}
+            totalPages={totalPages}
+          />
+        )}
 
         {/* ================= PAGE 6 (CONDITIONAL): YOUR LEARNING ================= */}
         {hasLearningPage && (
@@ -788,7 +335,7 @@ export default async function ReportPage({ params }: PageProps) {
               <div className={styles.pageFooter}>
                 <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
                 <div className={`${styles.pageFooterNum} mono`}>
-                  PAGE 06 / {String(totalPages).padStart(2, "0")}
+                  PAGE {String(learningPageNum).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
                 </div>
               </div>
             </div>

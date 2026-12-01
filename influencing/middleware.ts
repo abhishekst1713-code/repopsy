@@ -40,13 +40,20 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
 
+  // /report/preview is the dev-only layout QA route. It reads no database and
+  // no session, and the route itself returns 404 outside development, so it is
+  // exempted here only in development. Production access is unchanged.
+  const isDevPreview =
+    process.env.NODE_ENV !== "production" && pathname.startsWith("/report/preview");
+
   const isProtectedPath =
-    pathname.startsWith("/onboarding") ||
+    !isDevPreview &&
+    (pathname.startsWith("/onboarding") ||
     pathname.startsWith("/dashboard") ||
     pathname.startsWith("/terms") ||
     pathname.startsWith("/test") ||
-    pathname.startsWith("/result") ||
-    pathname.startsWith("/report");
+      pathname.startsWith("/result") ||
+      pathname.startsWith("/report"));
 
   if (isProtectedPath) {
     if (!user) {

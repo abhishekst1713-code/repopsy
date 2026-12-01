@@ -15,6 +15,10 @@ export interface PaceChartSvgProps {
   className?: string;
   style?: React.CSSProperties;
   theme?: "light" | "card";
+  /** Phase 2 series colour. Defaults to the green used in the PDF report. */
+  phase2Color?: string;
+  /** Phase 1 series colour. Defaults to the slate used in the PDF report. */
+  phase1Color?: string;
 }
 
 export function PaceChartSvg({
@@ -31,6 +35,8 @@ export function PaceChartSvg({
   className,
   style,
   theme = "light",
+  phase2Color = "#16a34a",
+  phase1Color = "#94a3b8",
 }: PaceChartSvgProps) {
   // If neither phase has foundTimes, hide the chart without crashing (requirement B.1)
   const hasP1Times = Array.isArray(p1FoundTimes) && p1FoundTimes.length > 0;
@@ -213,11 +219,11 @@ export function PaceChartSvg({
                 display: "inline-block",
                 width: "14px",
                 height: "3px",
-                background: "#94a3b8",
+                background: phase1Color,
                 borderRadius: "2px",
               }}
             />
-            <span style={{ color: "#64748b" }}>Phase 1 Telling</span>
+            <span style={{ color: phase1Color }}>Phase 1 Telling</span>
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
@@ -226,11 +232,11 @@ export function PaceChartSvg({
                 display: "inline-block",
                 width: "14px",
                 height: "3px",
-                background: "#16a34a",
+                background: phase2Color,
                 borderRadius: "2px",
               }}
             />
-            <span style={{ color: "#16a34a" }}>Phase 2 Coaching</span>
+            <span style={{ color: phase2Color }}>Phase 2 Coaching</span>
           </div>
         </div>
       </div>
@@ -333,7 +339,7 @@ export function PaceChartSvg({
           <path
             d={p1Path.pathD}
             fill="none"
-            stroke="#94a3b8"
+            stroke={phase1Color}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -345,7 +351,7 @@ export function PaceChartSvg({
           <path
             d={p2Path.pathD}
             fill="none"
-            stroke="#16a34a"
+            stroke={phase2Color}
             strokeWidth="2.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -359,7 +365,7 @@ export function PaceChartSvg({
               cx={p1Path.endX}
               cy={p1Path.endY}
               r="4"
-              fill="#94a3b8"
+              fill={phase1Color}
               stroke="#ffffff"
               strokeWidth="1.5"
             />
@@ -383,7 +389,7 @@ export function PaceChartSvg({
               cx={p2Path.endX}
               cy={p2Path.endY}
               r="4"
-              fill="#16a34a"
+              fill={phase2Color}
               stroke="#ffffff"
               strokeWidth="1.5"
             />
@@ -393,7 +399,7 @@ export function PaceChartSvg({
               fontSize="10px"
               fontFamily="var(--font-data, 'IBM Plex Mono', monospace)"
               fontWeight="700"
-              fill="#16a34a"
+              fill={phase2Color}
             >
               {p2Label}
             </text>

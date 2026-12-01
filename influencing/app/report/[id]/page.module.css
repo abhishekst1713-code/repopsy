@@ -296,15 +296,15 @@
 .suiteList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 2px;
+  gap: 10px;
+  margin-top: 8px;
   margin-bottom: 10px;
 }
 
 .suiteRow {
   display: flex;
   gap: 12px;
-  padding: 6.5px 10px;
+  padding: 11px 10px;
   border-radius: 6px;
   border-bottom: 1px solid var(--border, rgba(17, 68, 160, 0.14));
 }
@@ -1034,24 +1034,44 @@
   height: 480px;
 }
 
+/* The legal page's body column. This was referenced in the JSX but never
+   defined, so the wrapper was unstyled and the cards left the bottom third of
+   the page empty. The cards stay together at a steady rhythm here rather than
+   being spread edge to edge -- spreading three cards over that much slack
+   reads as three floating islands, which looks worse than ending early. */
+.termsCardsWrapper {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 22px;
+}
+
 .termsCardRow {
   display: flex;
-  gap: 14px;
-  padding: 14px 18px;
+  gap: 16px;
+  padding: 24px 22px;
   background: #f8fafc;
   border: 1px solid var(--border, rgba(17, 68, 160, 0.14));
   border-radius: 8px;
   margin-bottom: 20px;
 }
 
+/* Inside the wrapper the flex gap does the spacing, so the per-card margin
+   would double it. */
+.termsCardsWrapper .termsCardRow {
+  margin-bottom: 0;
+}
+
 .termsIcon {
-  width: 36px;
-  height: 36px;
+  width: 40px;
+  height: 40px;
   border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 16px;
+  font-size: 18px;
   flex-shrink: 0;
 }
 
@@ -1060,20 +1080,24 @@
 }
 
 .termsTitle {
-  font-size: 14.5px;
+  font-size: 16px;
   font-weight: 700;
   color: var(--b900, #061228);
-  margin-bottom: 4px;
+  margin-bottom: 8px;
 }
 
 .termsText {
-  font-size: 11px;
+  font-size: 12.5px;
   color: #334155;
-  line-height: 1.68;
+  line-height: 1.8;
 }
 
 .termsText p {
-  margin-bottom: 4px;
+  margin-bottom: 7px;
+}
+
+.termsText p:last-child {
+  margin-bottom: 0;
 }
 
 /* ================= CLOSING PAGE 2: ABOUT INFOPACE ================= */
@@ -1366,3 +1390,32 @@
     display: none !important;
   }
 }
+
+/* TABLE OF CONTENTS PAGE (page 03) */
+.tocTable {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-top: 4px;
+}
+.tocHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid #1e293b;
+}
+.tocRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11.5px;
+  color: #1e293b;
+  padding: 16px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+

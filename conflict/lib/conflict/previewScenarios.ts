@@ -16,6 +16,15 @@ export interface PreviewScenario {
 
 export const PREVIEW_SCENARIOS: PreviewScenario[] = [
   {
+    slug: "all-tied-stress-test",
+    label: "TEMP: all five tied (layout stress test)",
+    description: "Every statement rated 3, so all five totals are tied at 9/15 — worst-case text length check.",
+    fullName: "Stress Test",
+    organization: "Stress Test Org",
+    designation: "Stress Test Role",
+    answers: Object.fromEntries(Array.from({ length: 15 }, (_, i) => [i + 1, 3])),
+  },
+  {
     slug: "clear-leading",
     label: "Clear leading style",
     description: "Competing clearly dominant (14/15), rest well behind.",

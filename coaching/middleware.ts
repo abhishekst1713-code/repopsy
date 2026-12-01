@@ -40,6 +40,16 @@ export async function middleware(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname;
 
+  // Dev-only, auth-free visual QA route for the coaching PDF report layout
+  // (mock data, no database access) -- see app/report/preview/page.tsx. The
+  // page itself also 404s outside development as defense in depth.
+  if (
+    process.env.NODE_ENV !== "production" &&
+    (pathname.startsWith("/report/preview") || pathname.startsWith("/result/preview"))
+  ) {
+    return supabaseResponse;
+  }
+
   const isProtectedPath =
     pathname.startsWith("/onboarding") ||
     pathname.startsWith("/dashboard") ||

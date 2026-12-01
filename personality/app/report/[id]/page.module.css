@@ -76,27 +76,27 @@
   color: #1e293b;
 }
 
-:global(.report-page) {
+.reportViewport :global(.report-page) {
   background-color: #ffffff !important;
   background: #ffffff !important;
   font-family: 'Inter', sans-serif !important;
   color: #1e293b !important;
 }
 
-:global(.report-page) * {
+.reportViewport :global(.report-page) * {
   box-sizing: border-box;
 }
 
-:global(.report-page) h1,
-:global(.report-page) h2,
-:global(.report-page) h3,
-:global(.report-page) h4,
-:global(.report-page) :global(.serif) {
+.reportViewport :global(.report-page) h1,
+.reportViewport :global(.report-page) h2,
+.reportViewport :global(.report-page) h3,
+.reportViewport :global(.report-page) h4,
+.reportViewport :global(.report-page) :global(.serif) {
   font-family: 'Playfair Display', serif !important;
 }
 
-:global(.report-page) :global(.mono),
-:global(.report-page) code {
+.reportViewport :global(.report-page) :global(.mono),
+.reportViewport :global(.report-page) code {
   font-family: 'IBM Plex Mono', monospace !important;
 }
 
@@ -1668,11 +1668,10 @@
     margin: 0;
   }
 
-  body {
-    background: none !important;
-    margin: 0 !important;
-    padding: 0 !important;
-  }
+  /* `body` and `.no-print` print rules moved to app/globals.css: a CSS module
+     is compiled in "pure" mode, which rejects selectors that contain no local
+     class or id. Behaviour is unchanged — globals.css already carried the
+     matching rules for both. */
 
   .reportViewport {
     background: none !important;
@@ -1695,7 +1694,77 @@
     break-after: page !important;
   }
 
-  :global(.no-print) {
-    display: none !important;
-  }
+}
+
+/* ── TABLE OF CONTENTS (page 3) ── */
+.tocTable {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  margin-top: 4px;
+}
+.tocHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid #1e293b;
+}
+.tocRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 11.5px;
+  color: #1e293b;
+  padding: 9px 0;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+/* "How to read this report" panel under the contents, matching the device
+   used on the Managerial Response Exercise contents page. The row padding
+   above was reduced from 15px to 9px to make room for it. */
+.tocHowTo {
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #f8fafc;
+  padding: 12px 15px 11px;
+  margin-top: 14px;
+}
+.tocHowToTitle {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #1a56db;
+  margin-bottom: 7px;
+}
+.tocHowToList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tocHowToList li {
+  position: relative;
+  padding-left: 12px;
+  font-size: 10px;
+  line-height: 1.5;
+  color: #334155;
+  margin-bottom: 6px;
+}
+.tocHowToList li:last-child {
+  margin-bottom: 0;
+}
+.tocHowToList li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #94a3b8;
 }

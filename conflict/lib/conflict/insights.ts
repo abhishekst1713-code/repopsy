@@ -4,10 +4,19 @@
 // percentiles, thresholds imported from outside this exercise, or invented
 // psychological claims. This file IS the graceful fallback: there is no AI
 // call to fail, so report generation can never silently degrade.
+//
+// Phrasing note: sentences are written to lead with the behavioural claim and
+// fold the respondent's score/rating in as a supporting, trailing detail
+// (often after an em dash), rather than opening with the number and deriving
+// the interpretation from it. Where more than one true way exists to phrase
+// the same (always score-derived) claim, a small deterministic "variant"
+// selection — seeded from the respondent's own item ids/ratings, never from
+// randomness or the clock — picks among them, so phrasing varies between
+// respondents without ever saying anything not traceable to their answers.
 import "server-only";
 import type { ConflictScores } from "./scoring";
 import { CONFLICT_ORDER, CONFLICT_MAPPING, type ConflictIntention } from "./scoreKey";
-import { STATEMENT_EVIDENCE } from "./evidenceMap";
+import { STATEMENT_EVIDENCE, STYLE_FACET_SUMMARY } from "./evidenceMap";
 import { STYLE_META, ASSERTIVENESS_PAIR, ENGAGEMENT_PAIR } from "./styleMeta";
 
 export interface StyleItem {
@@ -107,6 +116,86 @@ function styleList(styles: ConflictIntention[]): string {
   return `${styles.slice(0, -1).join(", ")} and ${styles[styles.length - 1]}`;
 }
 
+// ---------------------------------------------------------------------------
+// Phrasing helpers
+//
+// These never introduce a claim that isn't already true of the respondent's
+// own answers — they only choose, deterministically, among several equally
+// true ways of saying it, and they turn a raw 1-5 rating into a behavioural
+// clause instead of a number.
+// ---------------------------------------------------------------------------
+
+type RatingTier = "high" | "mid" | "low";
+
+function ratingTier(rating: number): RatingTier {
+  if (rating >= 4) return "high";
+  if (rating <= 2) return "low";
+  return "mid";
+}
+
+const HIGH_QUALIFIERS = ["consistently", "readily", "reliably", "strongly tend to"];
+const MID_QUALIFIERS = ["sometimes", "situationally", "selectively", "at least sometimes"];
+const LOW_QUALIFIERS = ["rarely", "seldom", "only occasionally", "hardly ever"];
+
+function pick<T>(bank: T[], seed: number): T {
+  const i = ((seed % bank.length) + bank.length) % bank.length;
+  return bank[i];
+}
+
+/**
+ * Turns one specific statement + the respondent's own rating on it into a
+ * second-person behavioural clause, e.g. "consistently put effort into
+ * meeting what others expect of you". The qualifier (consistently / rarely /
+ * etc.) is chosen from the rating tier the respondent actually gave that
+ * statement; the underlying behaviour description is the fixed, non-personal
+ * text from evidenceMap.ts. No part of this is invented per respondent.
+ */
+function behaviorClause(item: StyleItem, seed = 0): string {
+  const ev = STATEMENT_EVIDENCE[item.id];
+  if (!ev) return `rated "${item.text}" ${item.rating}/5`;
+  const tier = ratingTier(item.rating);
+  const bank = tier === "high" ? HIGH_QUALIFIERS : tier === "low" ? LOW_QUALIFIERS : MID_QUALIFIERS;
+  const qualifier = pick(bank, seed + item.id * 3 + item.rating);
+  return `${qualifier} ${ev.behavior}`;
+}
+
+const LEAD_OPENERS: Array<(style: string) => string> = [
+  (style) => `Your responses point to ${style} as the approach you default to most often`,
+  (style) => `${style} reads clearly as your go-to response to disagreement`,
+  (style) => `Across these statements, ${style} is the intention you returned to most`,
+  (style) => `This profile points most consistently to ${style} as your habitual response`,
+];
+
+const HEADLINE_OPENERS: Array<(style: string) => string> = [
+  (style) => `${style} emerges as your default approach to disagreement`,
+  (style) => `Your answers point most consistently to ${style} as how you handle disagreement`,
+  (style) => `${style} stands out as the intention you reach for most often`,
+  (style) => `${style} reads as your most natural response to conflict across these statements`,
+];
+
+const TIE_HEADLINE_OPENERS: Array<(styles: string) => string> = [
+  (styles) => `${styles} are evenly matched as your default responses to disagreement`,
+  (styles) => `No single intention leads this profile — ${styles} share the top spot`,
+  (styles) => `${styles} come through as a genuine pair, not a single default`,
+];
+
+const LOW_OPENERS_SINGULAR: Array<(style: string) => string> = [
+  (style) => `${style} is the approach you lean on least`,
+  (style) => `${style} sits furthest from how you typically respond`,
+  (style) => `Of the five intentions, ${style} shows up least in your answers`,
+];
+
+const LOW_OPENERS_PLURAL: Array<(style: string) => string> = [
+  (style) => `${style} are the approaches you lean on least`,
+  (style) => `${style} sit furthest from how you typically respond`,
+  (style) => `Of the five intentions, ${style} show up least in your answers`,
+];
+
+function pickLowOpener(styles: ConflictIntention[], seed: number): string {
+  const bank = styles.length > 1 ? LOW_OPENERS_PLURAL : LOW_OPENERS_SINGULAR;
+  return pick(bank, seed)(styleList(styles));
+}
+
 export function buildConflictInsights(
   scores: ConflictScores,
   statementMap: Map<number, string>
@@ -187,10 +276,17 @@ export function buildConflictInsights(
   const priorityProfile = byIntention.get(priorityStyle)!;
 
   // ---- Executive summary ----
+  const topStyle = inOrder.find((p) => p.isPrimary)!;
+  const headlineSeed = topStyle.total + topStyle.highestItem.id;
+
   const headline =
     primaryStyles.length > 1
-      ? `A balanced profile across ${styleList(primaryStyles)} (each ${totals[primaryStyles[0]]}/15)`
-      : `${primaryStyles[0]} leads your profile at ${totals[primaryStyles[0]]}/15`;
+      ? `${pick(TIE_HEADLINE_OPENERS, headlineSeed)(styleList(primaryStyles))} — each scored ${
+          totals[primaryStyles[0]]
+        }/15.`
+      : `${pick(HEADLINE_OPENERS, headlineSeed)(primaryStyles[0])} — scored ${
+          topStyle.total
+        }/15, the highest of your five intentions.`;
 
   const subheadByStrength: Record<SignalStrength, string> = {
     tied:
@@ -206,73 +302,139 @@ export function buildConflictInsights(
   };
 
   const keyFindings: string[] = [];
-  const topStyle = inOrder.find((p) => p.isPrimary)!;
 
   if (primaryStyles.length > 1) {
     keyFindings.push(
-      `Your highest scores are tied between ${styleList(primaryStyles)}, each at ${totals[primaryStyles[0]]}/15 — the three lowest-weighted statements for each of those intentions were rated similarly highly, so no single default emerged from your answers.`
+      `${styleList(primaryStyles)} emerged as an evenly matched pair rather than a single clear default — each scored ${
+        totals[primaryStyles[0]]
+      }/15, with the statements behind both intentions rated similarly highly across the board, so no one approach pulled ahead in your answers.`
     );
   } else {
+    const seed = topStyle.total * 7 + topStyle.highestItem.id;
     keyFindings.push(
-      `${topStyle.intention} is your highest-scoring intention at ${topStyle.total}/15, ${topGap} point${topGap === 1 ? "" : "s"} ahead of the next-highest intention — your highest-rated statement in this group was "${topStyle.highestItem.text}" (rated ${topStyle.highestItem.rating}/5).`
+      `${pick(LEAD_OPENERS, seed)(topStyle.intention)} — you ${behaviorClause(
+        topStyle.highestItem,
+        seed
+      )}, most visible in how strongly you endorsed "${topStyle.highestItem.text}" (${
+        topStyle.highestItem.rating
+      }/5). It leads the next-highest intention by ${topGap} point${topGap === 1 ? "" : "s"}.`
     );
   }
 
   const lowestProfile = inOrder.find((p) => p.intention === lowestStyles[0])!;
-  keyFindings.push(
-    `${styleList(lowestStyles)} scored lowest at ${lowestProfile.total}/15, making it the approach you drew on least across these 15 statements; your lowest-rated statement overall was "${lowestProfile.lowestItem.text}" (rated ${lowestProfile.lowestItem.rating}/5).`
-  );
-
-  const mostVariedProfile = inOrder.reduce((a, b) => (b.itemRange > a.itemRange ? b : a));
-  if (mostVariedProfile.itemRange >= 2) {
+  {
+    const seed = lowestProfile.total * 5 + lowestProfile.lowestItem.id;
     keyFindings.push(
-      `Within ${mostVariedProfile.intention}, your three ratings were ${wordRange(mostVariedProfile.itemRange)} (ranging from ${mostVariedProfile.lowestItem.rating} to ${mostVariedProfile.highestItem.rating} out of 5) — you rated "${mostVariedProfile.highestItem.text}" a ${mostVariedProfile.highestItem.rating} but "${mostVariedProfile.lowestItem.text}" only a ${mostVariedProfile.lowestItem.rating}, so this intention shows up unevenly depending on the specific behaviour.`
-    );
-  } else {
-    keyFindings.push(
-      `Across all five intentions, your three-item ratings were consistently close together (no intention had a within-style range over 1 point), suggesting your answers to related statements were internally steady rather than scattered.`
+      `${pickLowOpener(lowestStyles, seed)} across these 15 statements — you ${behaviorClause(
+        lowestProfile.lowestItem,
+        seed
+      )}, reflected in your lowest rating overall on "${lowestProfile.lowestItem.text}" (${
+        lowestProfile.lowestItem.rating
+      }/5).`
     );
   }
 
-  if (signalStrength === "ambiguous") {
+  const mostVariedProfile = inOrder.reduce((a, b) => (b.itemRange > a.itemRange ? b : a));
+  if (mostVariedProfile.itemRange >= 2) {
+    const seed = mostVariedProfile.total + mostVariedProfile.highestItem.id;
     keyFindings.push(
-      `Your five totals span only ${totalSpread} point${totalSpread === 1 ? "" : "s"} (from ${lowestTotal} to ${Math.max(...sortedTotalsDesc)}), the narrowest possible reading from this exercise — treat any single "leading style" in this report as provisional rather than a settled default.`
+      `Within ${mostVariedProfile.intention}, your answers diverge depending on the specific behaviour involved — you ${behaviorClause(
+        mostVariedProfile.highestItem,
+        seed
+      )} ("${mostVariedProfile.highestItem.text}", ${mostVariedProfile.highestItem.rating}/5) but ${behaviorClause(
+        mostVariedProfile.lowestItem,
+        seed + 11
+      )} ("${mostVariedProfile.lowestItem.text}", ${mostVariedProfile.lowestItem.rating}/5) — a ${wordRange(
+        mostVariedProfile.itemRange
+      )} spread that means the ${mostVariedProfile.total}/15 total blends two different tendencies rather than one uniform habit.`
     );
   } else {
     keyFindings.push(
-      `Your five totals span ${totalSpread} points, from ${lowestTotal}/15 (${styleList(lowestStyles)}) up to ${Math.max(...sortedTotalsDesc)}/15 (${styleList(primaryStyles)}), giving this profile a clear enough spread to compare your intentions against one another.`
+      `Your answers were internally steady across all five intentions — no style showed a within-style range greater than 1 point, suggesting you responded to the specific behaviour behind each statement consistently rather than being swayed by its exact wording.`
+    );
+  }
+
+  if (totalSpread === 0) {
+    keyFindings.push(
+      `All five intentions scored identically at ${lowestTotal}/15, so these answers carry no information about a leading style at all — every approach in this report is equally available to you by this measure, and any ranking elsewhere is an artefact of tie-breaking, not a real difference in your responses.`
+    );
+  } else if (signalStrength === "ambiguous") {
+    keyFindings.push(
+      `No single intention clearly leads this profile — your five totals span only ${totalSpread} point${
+        totalSpread === 1 ? "" : "s"
+      } (from ${lowestTotal} to ${Math.max(...sortedTotalsDesc)}/15), suggesting your response to a given disagreement depends more on its specifics than on one fixed habit. Treat any "leading style" named elsewhere in this report as provisional rather than a settled default.`
+    );
+  } else {
+    keyFindings.push(
+      `Your five intentions are clearly differentiated rather than bunched together — scores span ${totalSpread} points, from ${styleList(
+        lowestStyles
+      )} at ${lowestTotal}/15 up to ${styleList(primaryStyles)} at ${Math.max(
+        ...sortedTotalsDesc
+      )}/15, wide enough to read real differences in how available each approach is to you.`
     );
   }
 
   const strengthMeta = STYLE_META[topStyle.intention];
-  const strengthText = `Your ${topStyle.intention} score of ${topStyle.total}/15 points to a readiness to use ${strengthMeta.shortDef}; in practice that ${strengthMeta.strengths.split(",")[0]}.`;
+  const strengthText = `${topStyle.intention} is where this profile is strongest: ${
+    strengthMeta.shortDef
+  } — in practice, that means you ${strengthMeta.strengthClause}. It is your highest-scoring intention, at ${
+    topStyle.total
+  }/15.`;
 
-  const tradeoffText = `The same tendency ${strengthMeta.limits.split(",")[0]} — worth watching for, since it is the direct cost of the same behaviour that is your strength.`;
+  const tradeoffText = `The flip side of that same strength is that you ${
+    strengthMeta.limitClause
+  } — worth watching for, since it is the direct cost of what makes ${topStyle.intention} work for you.`;
 
   const implications: Implication[] = [
     {
       label: "Communication",
-      text: `In conversation, this profile leans toward ${STYLE_META[topStyle.intention].shortDef} (${topStyle.intention}, ${topStyle.total}/15) — your highest-rated statement here was "${topStyle.highestItem.text}" (${topStyle.highestItem.rating}/5).`,
+      text: `In everyday conversation, you default to ${
+        STYLE_META[topStyle.intention].shortDef
+      } — most visible in how strongly you endorsed "${topStyle.highestItem.text}" (${
+        topStyle.highestItem.rating
+      }/5), your highest-rated statement in this profile. This register shows up as your ${
+        topStyle.intention
+      } default.`,
     },
     {
       label: "Disagreement",
-      text: `Given a ${topStyle.total}/15 ${topStyle.intention} score, disagreements are more likely to be approached through ${STYLE_META[topStyle.intention].shortDef} than through ${STYLE_META[priorityStyle].shortDef} (your ${priorityStyle} score was ${priorityProfile.total}/15).`,
+      text: `When a disagreement surfaces, you're more likely to reach for ${
+        STYLE_META[topStyle.intention].shortDef
+      } than for ${STYLE_META[priorityStyle].shortDef} — ${
+        topStyle.intention
+      } is your strongest intention, while ${priorityStyle} sits at the other end of this profile.`,
     },
     {
       label: "Negotiation",
-      text: `In negotiation, this profile suggests leaning on ${STYLE_META[topStyle.intention].usefulContexts.split(",")[0]}; deliberately bringing in ${priorityStyle.toLowerCase()} (${priorityProfile.total}/15) can round out that default.`,
+      text: `In negotiation, expect to lean on your ${
+        topStyle.intention
+      } default — well suited to situations where ${
+        STYLE_META[topStyle.intention].contextClause
+      }. Deliberately drawing on ${priorityStyle.toLowerCase()} — your least-used intention — can round out that default when the situation calls for it.`,
     },
     {
       label: "Decisions",
-      text: `Decisions will tend to reflect the ${STYLE_META[topStyle.intention].axis} posture — ${STYLE_META[topStyle.intention].strengths.split(",")[0]}, with the trade-off that ${STYLE_META[topStyle.intention].limits.split(",")[0]}.`,
+      text: `Decisions guided by this profile tend to carry the ${
+        STYLE_META[topStyle.intention].axis
+      } character of your leading intention — you ${
+        STYLE_META[topStyle.intention].strengthClause
+      }, though the trade-off is that you ${STYLE_META[topStyle.intention].limitClause}.`,
     },
     {
       label: "Teamwork",
-      text: `On a team, this combination (${styleList(primaryStyles)} highest at ${totals[primaryStyles[0]]}/15, ${styleList(lowestStyles)} lowest at ${lowestTotal}/15) is likely to read as ${STYLE_META[topStyle.intention].workplaceImplication}.`,
+      text: `On a team, this combination — ${styleList(primaryStyles)} leading, ${styleList(
+        lowestStyles
+      )} trailing — carries a fairly predictable workplace signature. At work: ${
+        STYLE_META[topStyle.intention].workplaceImplication
+      }.`,
     },
   ];
 
-  const developmentPriorityText = `${priorityStyle} was your lowest-scoring intention (${priorityProfile.total}/15). Deliberately practicing ${STYLE_META[priorityStyle].shortDef} — especially the behaviour behind "${priorityProfile.lowestItem.text}" (rated ${priorityProfile.lowestItem.rating}/5) — would broaden the options available when your default approach is not the best fit.`;
+  const developmentPriorityText = `${priorityStyle} is the intention you draw on least — ${
+    STYLE_META[priorityStyle].shortDef
+  }, a muscle this profile suggests is underused. Deliberately practicing it, especially the behaviour behind "${
+    priorityProfile.lowestItem.text
+  }" (rated ${priorityProfile.lowestItem.rating}/5), would broaden the options available when your default approach isn't the best fit.`;
 
   const executiveSummary: ExecutiveSummary = {
     headline,
@@ -284,20 +446,29 @@ export function buildConflictInsights(
     developmentPriority: { style: priorityStyle, text: developmentPriorityText },
   };
 
-  // ---- Per-style narratives (Page 3) ----
+  // ---- Per-style narratives (Page 9) ----
   const styleNarratives: StyleNarrative[] = inOrder.map((sp) => {
     const meta = STYLE_META[sp.intention];
+    const seed = sp.total + sp.highestItem.id;
     const evidenceLine =
       sp.itemRange >= 2
-        ? `Your ratings ranged from ${sp.lowestItem.rating} ("${sp.lowestItem.text}") to ${sp.highestItem.rating} ("${sp.highestItem.text}") — ${wordRange(sp.itemRange)} within this style.`
-        : `Your three ratings here were ${wordRange(sp.itemRange)} (${sp.items.map((i) => i.rating).join(", ")} out of 5), so this score reflects a fairly uniform response pattern.`;
+        ? `Within ${sp.intention}, you ${behaviorClause(sp.highestItem, seed)} ("${sp.highestItem.text}", ${
+            sp.highestItem.rating
+          }/5) but ${behaviorClause(sp.lowestItem, seed + 11)} ("${sp.lowestItem.text}", ${
+            sp.lowestItem.rating
+          }/5) — a ${wordRange(sp.itemRange)} spread within this style.`
+        : `You rated all three ${sp.intention} statements ${wordRange(sp.itemRange)} (${sp.items
+            .map((i) => i.rating)
+            .join(", ")} out of 5) — a fairly uniform pattern across the behaviours this intention covers.`;
     return {
       intention: sp.intention,
       total: sp.total,
       rank: sp.rank,
       isPrimary: sp.isPrimary,
       isLowest: lowestStyles.includes(sp.intention),
-      summary: `${sp.total}/15 — rank ${sp.rank} of 5 in this profile.`,
+      summary: `Ranked ${sp.rank} of 5 in this profile, at ${sp.total}/15, covering ${
+        STYLE_FACET_SUMMARY[sp.intention]
+      }.`,
       strengths: meta.strengths,
       limits: meta.limits,
       contexts: meta.usefulContexts,
@@ -306,7 +477,7 @@ export function buildConflictInsights(
     };
   });
 
-  // ---- Response Patterns (Page 4) ----
+  // ---- Response Patterns (Page 10-11) ----
   const patterns: PatternEntry[] = [];
 
   // 1. Assertiveness axis: Competing vs Accommodating
@@ -405,19 +576,37 @@ export function buildConflictInsights(
     });
   }
 
-  // ---- Workplace Application & Development Plan (Page 5) ----
-  const scenario = `Picture a disagreement with a team member about how to proceed on a shared task. Based on this profile, your first instinct is more likely to be ${STYLE_META[topStyle.intention].shortDef} (${topStyle.intention}, ${topStyle.total}/15) than ${STYLE_META[priorityStyle].shortDef} (${priorityStyle}, ${priorityProfile.total}/15). That instinct ${STYLE_META[topStyle.intention].strengths.split(",")[0]} — the open question worth asking yourself in the moment is whether this particular disagreement is one of the situations where ${STYLE_META[topStyle.intention].usefulContexts.split(",")[0]} applies, or one where ${STYLE_META[priorityStyle].usefulContexts.split(",")[0]} would serve better.`;
+  // ---- Workplace Application & Development Plan (Page 12) ----
+  const scenario = `Picture a disagreement with a team member about how to proceed on a shared task. Based on this profile, your first instinct is more likely to be ${
+    STYLE_META[topStyle.intention].shortDef
+  } than ${STYLE_META[priorityStyle].shortDef} — ${topStyle.intention} is your strongest intention (${
+    topStyle.total
+  }/15), ${priorityStyle} your least-used (${priorityProfile.total}/15). That instinct lets you ${
+    STYLE_META[topStyle.intention].strengthClause
+  } — the question worth asking yourself in the moment is whether this particular situation is one where ${
+    STYLE_META[topStyle.intention].contextClause
+  }, or one where ${STYLE_META[priorityStyle].contextClause} would serve you better.`;
 
   const communicationRecommendations: string[] = [
-    `When you notice yourself reaching for ${STYLE_META[topStyle.intention].shortDef}, pause to name the other person's underlying interest out loud before stating your own position — a direct way to borrow a ${priorityStyle} behaviour without abandoning your default.`,
-    `Your highest-rated statement was "${topStyle.highestItem.text}" (${topStyle.highestItem.rating}/5) — notice when you are using exactly this behaviour, and ask whether the situation actually calls for it.`,
-    `Your lowest-rated statement overall was "${lowestProfile.lowestItem.text}" (${lowestProfile.lowestItem.rating}/5) — treat this as a specific, practice-able behaviour rather than a general weakness.`,
+    `When you notice yourself reaching for ${
+      STYLE_META[topStyle.intention].shortDef
+    }, pause to name the other person's underlying interest out loud before stating your own position — a direct way to borrow a ${priorityStyle} behaviour without abandoning your default.`,
+    `You ${behaviorClause(topStyle.highestItem)} more strongly than anything else in this assessment ("${
+      topStyle.highestItem.text
+    }", ${topStyle.highestItem.rating}/5) — notice when you are using exactly this behaviour, and ask whether the situation actually calls for it.`,
+    `At the other end of this profile, you ${behaviorClause(lowestProfile.lowestItem, 3)} ("${
+      lowestProfile.lowestItem.text
+    }", ${lowestProfile.lowestItem.rating}/5) — treat this as one specific, practice-able behaviour rather than a general weakness.`,
     `In disagreements with people who outrank you or who have more context on the issue, deliberately weigh ${STYLE_META["Accommodating"].shortDef} and ${STYLE_META["Collaborating"].shortDef} against your default before responding.`,
   ];
 
   const developmentPriorities: string[] = [
-    `Primary: ${priorityStyle} (${priorityProfile.total}/15) — ${STYLE_META[priorityStyle].shortDef}.`,
-    `Secondary: keep an eye on the trade-off side of ${topStyle.intention} (${STYLE_META[topStyle.intention].limits.split(",")[0]}), since it is the natural cost of your strongest intention.`,
+    `Primary: build up ${priorityStyle} — ${
+      STYLE_META[priorityStyle].shortDef
+    }, currently the intention you draw on least, at ${priorityProfile.total}/15.`,
+    `Secondary: watch the trade-off side of your ${topStyle.intention} default — you ${
+      STYLE_META[topStyle.intention].limitClause
+    }, the natural cost of your strongest intention.`,
   ];
 
   const reflectionExercises: string[] = [

@@ -1,0 +1,111 @@
+/* COVER PAGE — copied verbatim from app/report/[id]/page.module.css so the
+   preserved cover renders identically wherever the report document is used. */
+
+.page {
+  width: 794px;
+  height: 1123px;
+  background-color: #ffffff;
+  background: #ffffff;
+  box-shadow: 0 8px 40px rgba(15, 30, 60, 0.12);
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Inter', sans-serif;
+  color: #1e293b;
+}
+
+.coverPage {
+  padding: 0;
+  background-color: #ffffff;
+  background: #ffffff;
+  border: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.coverTop {
+  padding: 44px 56px 0;
+  background-color: #ffffff;
+  position: relative;
+  z-index: 2;
+}
+
+.coverHeaderLogo {
+  height: 52px;
+  width: auto;
+  margin-bottom: 32px;
+}
+
+.coverEyebrow {
+  font-size: 12px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--b500, #1a56db);
+  font-weight: 600;
+  margin-bottom: 14px;
+}
+
+.coverTitlePrimary {
+  font-size: 60px;
+  font-weight: 800;
+  line-height: 1.08;
+  color: var(--b900, #061228);
+  letter-spacing: -0.01em;
+}
+
+.coverTitleAccent {
+  font-size: 60px;
+  font-weight: 800;
+  line-height: 1.08;
+  color: var(--b500, #1a56db);
+  letter-spacing: -0.01em;
+}
+
+.coverSubtitle {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #334155;
+  margin-top: 18px;
+}
+
+.coverWaveWrapper {
+  position: relative;
+  flex: 1;
+  height: 380px;
+  margin-top: -10px;
+  overflow: hidden;
+  background-color: #ffffff;
+}
+
+.coverBottom {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 56px 44px;
+  border-top: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  background-color: #ffffff;
+}
+
+.coverMeta {
+  font-size: 11px;
+  color: var(--inkL, #64748b);
+  line-height: 1.6;
+}
+
+.coverYear {
+  font-size: 52px;
+  font-weight: 800;
+  color: var(--b900, #061228);
+  line-height: 1;
+}
+
+/* INNER PAGES */

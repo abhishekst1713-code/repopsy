@@ -116,7 +116,7 @@ export default function PrivacyPage() {
                 1. Purpose of data collection
               </h2>
               <p>
-                Infopace Management Pvt. Ltd. collects participant details (name, email address, phone number, organization, designation, and work location) solely to administer My Selling Style, score your responses, generate your profile report, and record your exercise history.
+                Infopace Management Pvt. Ltd. collects participant details (name, email address, phone number, organization, designation, and work location) solely to administer Influencing Tactics, score your responses, generate your profile report, and record your exercise history.
               </p>
             </div>
 

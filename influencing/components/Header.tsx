@@ -120,7 +120,7 @@ export function Header({ user: propUser, extraRight, hideLogo }: HeaderProps) {
               <InfopaceLogo height={26} />
             </div>
           )}
-          <span className={styles.toolName}>My Selling Style</span>
+          <span className={styles.toolName}>Influencing Tactics</span>
         </Link>
 
         {/* Right: optional extra, user dropdown, ☰ About button */}

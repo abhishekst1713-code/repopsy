@@ -607,9 +607,16 @@ textarea.err {
     display: none !important;
   }
 
+  /* `body` and `.no-print` are global selectors, so they cannot live in a CSS
+     module: webpack's css-loader runs .module.css in "pure" mode and rejects
+     any selector without a local class or id. They are therefore declared
+     here, in the global stylesheet, rather than in report/[id]/page.module.css.
+     The margin/padding reset below came from that module's print block. */
   body {
     background: #fff !important;
     color: #000 !important;
+    margin: 0 !important;
+    padding: 0 !important;
   }
 
   .report-page {

@@ -4,17 +4,32 @@ import { TOOL_SUITE } from "@/lib/report/toolSuite";
 import { CoverWave } from "@/components/report/CoverWave";
 import { InfopaceLogo } from "@/components/ui/InfopaceLogo";
 import { ReportToolbar } from "./ReportToolbar";
-import { ProfileChart } from "@/components/influencing/ProfileChart";
-import {
-  TACTIC_ORDER,
-  TACTIC_GROUPS,
-  TACTIC_LABELS,
-  type TacticKey,
-} from "@/lib/influencing/groups";
+import { ReportMiddle } from "./ReportMiddle";
+import { buildInfluencingAnalysis } from "@/lib/influencing/analysis";
+import { type TacticKey } from "@/lib/influencing/groups";
 import styles from "./page.module.css";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+}
+
+/** The shape ReportDocument needs from the profiles row. */
+export interface ReportProfileInput {
+  full_name: string;
+  organization?: string | null;
+  designation?: string | null;
+}
+
+/** The shape ReportDocument needs from the assessment_influencing row. */
+export interface ReportAssessmentInput {
+  id: string;
+  completed_at?: string | null;
+  created_at?: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  scores?: any;
+  dominant_styles?: string[] | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  answers?: any;
 }
 
 export default async function ReportPage({ params }: PageProps) {
@@ -58,53 +73,38 @@ export default async function ReportPage({ params }: PageProps) {
     redirect("/dashboard");
   }
 
-  const totalPages = 9;
+  return <ReportDocument profile={profile} assessment={assessment} />;
+}
+
+/**
+ * The report itself, with no database or auth of its own, so that
+ * /report/preview can render the same document from mock data.
+ */
+export function ReportDocument({
+  profile,
+  assessment,
+}: {
+  profile: ReportProfileInput;
+  assessment: ReportAssessmentInput;
+}) {
+  const totalPages = 16;
+  const year = new Date().getFullYear();
 
   const scores = assessment.scores || {};
   const dominantList: string[] = assessment.dominant_styles || [];
 
-  const highestI = scores.highestI || {
-    name: (dominantList[0] as TacticKey) || "Friendliness",
-    displayName: TACTIC_LABELS[dominantList[0] as TacticKey] || dominantList[0] || "Friendliness",
-    score: scores.totalsI?.[dominantList[0]] ?? 0,
-    max: 30,
-  };
-
-  const highestII = scores.highestII || {
-    name: (dominantList[1] as TacticKey) || "Friendliness",
-    displayName: TACTIC_LABELS[dominantList[1] as TacticKey] || dominantList[1] || "Friendliness",
-    score: scores.totalsII?.[dominantList[1]] ?? 0,
-    max: 30,
-  };
-
-  const totalsI: Record<string, number> = scores.totalsI || {};
-  const totalsII: Record<string, number> = scores.totalsII || {};
-
-  const flexI = scores.flexI ?? 0;
-  const flexII = scores.flexII ?? 0;
-  const flexDescI =
-    flexI > 70 ? "Highly flexible" : flexI > 40 ? "Moderately flexible" : "Relatively rigid";
-  const flexDescII =
-    flexII > 70 ? "Highly flexible" : flexII > 40 ? "Moderately flexible" : "Relatively rigid";
-
-  const feedback = scores.feedback || {
-    primaryApproach: {
-      title: "Your Primary Influencing Approach",
-      text: `Based on your responses, your most frequently used tactic when first attempting to influence colleagues is ${highestI.displayName}. When faced with resistance, you tend to rely on ${highestII.displayName}.`,
-    },
-    handleResistance: {
-      title: "How You Handle Resistance",
-      text: `When colleagues resist your initial attempts, you typically shift to ${highestII.displayName} tactics. Your resistance handling score is ${highestII.score} out of a possible ${highestII.max}.`,
-    },
-    development: {
-      title: "Development Opportunities",
-      text: "Expand your influencing toolkit to become more adaptable across different situations and stakeholders.",
-    },
-    flexibility: {
-      title: "Influencing Flexibility",
-      text: `Your flexibility scores are ${flexI}% for initial approaches and ${flexII}% for resistance handling.`,
-    },
-  };
+  // The middle pages are driven by this analysis, which is derived from the
+  // stored answers. The stored scores are not recomputed -- they are passed
+  // through as `legacy` so the report can show them and explain how it reads
+  // them differently (see SCORING_NOTES in lib/influencing/analysis.ts).
+  const analysis = buildInfluencingAnalysis(assessment.answers, {
+    highestI: (scores.highestI?.name as TacticKey) ?? (dominantList[0] as TacticKey) ?? null,
+    highestII: (scores.highestII?.name as TacticKey) ?? (dominantList[1] as TacticKey) ?? null,
+    lowestI: (scores.lowestI?.name as TacticKey) ?? null,
+    lowestII: (scores.lowestII?.name as TacticKey) ?? null,
+    flexI: scores.flexI ?? 0,
+    flexII: scores.flexII ?? 0,
+  });
 
   const completionDate = assessment.completed_at || assessment.created_at || new Date().toISOString();
   const formattedDate = new Date(completionDate).toLocaleDateString("en-US", {
@@ -113,47 +113,26 @@ export default async function ReportPage({ params }: PageProps) {
     day: "numeric",
   });
 
-  // Table of Contents for Page 2
+  // Contents for page 3, one row per page, matching the house layout used by
+  // the other reports in the suite.
   const tocItems = [
-    {
-      page: 3,
-      title: "Your influencing profile — Column I (First attempt): primary tactic, chart and scores",
-    },
-    {
-      page: 4,
-      title: "Your influencing profile — Column II (Colleague resists): primary tactic, chart and scores",
-    },
-    {
-      page: 5,
-      title: "Personalised feedback & flexibility gauges — 4 diagnostic cards and adaptability measures",
-    },
-    {
-      page: 6,
-      title: "Scoring key — complete statement rating grids and tactic sums for Column I & II",
-    },
-    {
-      page: 7,
-      title: "Disclaimer, Privacy and Terms",
-    },
-    {
-      page: 8,
-      title: "About Infopace and company overview",
-    },
-    {
-      page: 9,
-      title: "Thank you and contact information",
-    },
-  ];
-
-  // Raw answers array (33 items)
-  const answersData = assessment.answers || {};
-  const answersArrI: number[] = Array.isArray(answersData.I) ? answersData.I : [];
-  const answersArrII: number[] = Array.isArray(answersData.II) ? answersData.II : [];
-
-  // Helper to build scoring key column data (mirrors original buildScoringHTML)
-  const maxQuestionsInGroup = Math.max(...TACTIC_ORDER.map((g) => TACTIC_GROUPS[g].length));
-
-  return (
+    { page: 1, title: "Cover & participant details" },
+    { page: 2, title: "Our Psychometric Tool Suite" },
+    { page: 3, title: "Table of Contents" },
+    { page: 4, title: "Executive Summary — your influencing profile at a glance" },
+    { page: 5, title: "Psychometric Interpretation — your influence style" },
+    { page: 6, title: "Complete Score Analysis — all seven tactics, both situations" },
+    { page: 7, title: "Tactic by Tactic — your four strongest tactics" },
+    { page: 8, title: "Tactic by Tactic — the rest of your repertoire" },
+    { page: 9, title: "Response to Resistance — what moves when a colleague pushes back" },
+    { page: 10, title: "Key Findings — what the ratings add up to" },
+    { page: 11, title: "Workplace Application — where this shows up" },
+    { page: 12, title: "Workplace Application — what to work on, and a 30-day plan" },
+    { page: 13, title: "Methodology and Your Data — the scoring, and its limits" },
+    { page: 14, title: "Disclaimer, Privacy and Terms" },
+    { page: 15, title: "About Infopace Management" },
+    { page: 16, title: "Thank you and contact information" },
+  ];  return (
     <div className={styles.reportViewport}>
       <ReportToolbar
         id={assessment.id}
@@ -163,7 +142,7 @@ export default async function ReportPage({ params }: PageProps) {
 
       <div className={styles.pagesWrapper}>
         {/* ================= PAGE 1: COVER ================= */}
-        <section className={`report-page ${styles.page} ${styles.coverPage}`}>
+        <section data-fit="free" className={`report-page ${styles.page} ${styles.coverPage}`}>
           <div className={styles.coverTop}>
             <div style={{ marginBottom: "28px" }}>
               <InfopaceLogo height={44} width={103} />
@@ -282,24 +261,8 @@ export default async function ReportPage({ params }: PageProps) {
                 })}
               </div>
             </div>
-
-            {/* How to read this report box */}
-            <div className={styles.suiteTocBox}>
-              <div className={styles.suiteTocTitle}>How to read this report</div>
-              <div className={styles.suiteTocList}>
-                {tocItems.map((item) => (
-                  <div key={item.page} className={styles.suiteTocItem}>
-                    <span className={styles.suiteTocPage}>
-                      PAGE {String(item.page).padStart(2, "0")}
-                    </span>
-                    <span>{item.title}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
+              <div>©{year} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
                 PAGE 02 / {String(totalPages).padStart(2, "0")}
               </div>
@@ -307,120 +270,66 @@ export default async function ReportPage({ params }: PageProps) {
           </div>
         </section>
 
-        {/* ================= PAGE 3: YOUR INFLUENCING PROFILE — COLUMN I ================= */}
+        {/* ================= PAGE 3: TABLE OF CONTENTS ================= */}
         <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "16mm 16mm 12mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} width={70} />
-              <div className={styles.pageHeaderTitle}>Influencing Tactics</div>
-            </div>
-
-            <div style={{ marginBottom: "14px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "10px", color: "var(--b600)", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "4px" }}>
-                Column I · Initial approach
+          <div className={styles.suitePageInner}>
+            <div>
+              <div className={styles.pageHeader} style={{ marginBottom: "14px" }}>
+                <InfopaceLogo height={30} width={70} />
+                <div className={styles.pageHeaderTitle}>Influencing Tactics</div>
               </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
-                Your Influencing Profile — Column I
+
+              <div
+                className={`${styles.eyebrow} mono`}
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: ".16em",
+                  textTransform: "uppercase",
+                  color: "#1a56db",
+                  fontWeight: 600,
+                  marginBottom: "4px",
+                }}
+              >
+                Contents
+              </div>
+
+              <h2
+                className={`${styles.pageHeading} serif`}
+                style={{ fontSize: "28px", fontWeight: 700, color: "#061228", marginBottom: "6px" }}
+              >
+                Table of Contents
               </h2>
-              <p style={{ fontSize: "11.5px", color: "#64748b", margin: 0, lineHeight: 1.5 }}>
-                Your Column I scores describe your natural behaviour when first seeking to persuade colleagues or obtain compliance with a request.
+
+              <p
+                style={{
+                  fontSize: "11px",
+                  color: "#334155",
+                  lineHeight: 1.55,
+                  marginBottom: "8px",
+                  textAlign: "left",
+                }}
+              >
+                A guide to the structure of your influencing tactics report.
               </p>
             </div>
 
-            {/* Highlight Card for Highest I */}
-            <div
-              style={{
-                background: "linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)",
-                border: "1.5px solid #bfdbfe",
-                borderRadius: "10px",
-                padding: "12px 18px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "14px",
-              }}
-            >
-              <div>
-                <span className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: ".08em" }}>
-                  Primary First-Attempt Tactic
-                </span>
-                <div className="serif" style={{ fontSize: "20px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
-                  {highestI.displayName}
+            <div className={styles.tocTable}>
+              <div className={`${styles.tocHeaderRow} mono`}>
+                <span>Section</span>
+                <span>Page</span>
+              </div>
+              {tocItems.map((item, i) => (
+                <div key={item.page} className={styles.tocRow}>
+                  <span>
+                    {String(i + 1).padStart(2, "0")} / {item.title}
+                  </span>
+                  <span className="mono">{String(item.page).padStart(2, "0")}</span>
                 </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <span className="mono" style={{ fontSize: "24px", fontWeight: 800, color: "#1a56db" }}>
-                  {highestI.score}
-                </span>
-                <span className="mono" style={{ fontSize: "12px", color: "#64748b" }}>
-                  {" "}/ {highestI.max} pts
-                </span>
-              </div>
+              ))}
             </div>
 
-            {/* Large Profile Chart */}
-            <div style={{ border: "1px solid #e2e8f0", borderRadius: "10px", padding: "8px 12px", background: "#ffffff", marginBottom: "14px" }}>
-              <ProfileChart totals={totalsI} highestTactic={highestI.name} height={310} />
-            </div>
-
-            {/* Table of the 7 tactics with sum / max */}
-            <div style={{ marginTop: "auto", marginBottom: "12px" }}>
-              <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: "6px" }}>
-                Column I Score Summary
-              </div>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10.5px" }}>
-                <thead>
-                  <tr style={{ background: "#f8fafc", borderBottom: "1.5px solid #cbd5e1" }}>
-                    <th style={{ textAlign: "left", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Tactic</th>
-                    <th style={{ textAlign: "center", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Statements</th>
-                    <th style={{ textAlign: "center", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Your Score</th>
-                    <th style={{ textAlign: "center", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Max</th>
-                    <th style={{ textAlign: "right", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Utilization</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {TACTIC_ORDER.map((tacticKey) => {
-                    const statementsCount = TACTIC_GROUPS[tacticKey].length;
-                    const max = statementsCount * 5;
-                    const sum = totalsI[tacticKey] ?? 0;
-                    const pct = Math.round((sum / max) * 100);
-                    const isTop = tacticKey === highestI.name;
-
-                    return (
-                      <tr
-                        key={tacticKey}
-                        style={{
-                          borderBottom: "1px solid #e2e8f0",
-                          background: isTop ? "#eff6ff" : "transparent",
-                          fontWeight: isTop ? 700 : 400,
-                        }}
-                      >
-                        <td style={{ padding: "6px 8px", color: isTop ? "#1d4ed8" : "#1e293b" }}>
-                          {TACTIC_LABELS[tacticKey]} {isTop && "★"}
-                        </td>
-                        <td className="mono" style={{ textAlign: "center", padding: "6px 8px", color: "#64748b" }}>
-                          {statementsCount}
-                        </td>
-                        <td className="mono" style={{ textAlign: "center", padding: "6px 8px", fontWeight: 700, color: isTop ? "#1d4ed8" : "#0f172a" }}>
-                          {sum}
-                        </td>
-                        <td className="mono" style={{ textAlign: "center", padding: "6px 8px", color: "#64748b" }}>
-                          {max}
-                        </td>
-                        <td className="mono" style={{ textAlign: "right", padding: "6px 8px", color: isTop ? "#1d4ed8" : "#475569" }}>
-                          {pct}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Footer */}
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
+              <div>©{year} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
                 PAGE 03 / {String(totalPages).padStart(2, "0")}
               </div>
@@ -428,407 +337,7 @@ export default async function ReportPage({ params }: PageProps) {
           </div>
         </section>
 
-        {/* ================= PAGE 4: YOUR INFLUENCING PROFILE — COLUMN II ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "16mm 16mm 12mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} width={70} />
-              <div className={styles.pageHeaderTitle}>Influencing Tactics</div>
-            </div>
-
-            <div style={{ marginBottom: "14px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "10px", color: "var(--b600)", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "4px" }}>
-                Column II · Handling resistance
-              </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
-                Your Influencing Profile — Column II
-              </h2>
-              <p style={{ fontSize: "11.5px", color: "#64748b", margin: 0, lineHeight: 1.5 }}>
-                Your Column II scores show how you adapt when a colleague resists, pushes back, or fails to comply with your initial request.
-              </p>
-            </div>
-
-            {/* Highlight Card for Highest II */}
-            <div
-              style={{
-                background: "linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)",
-                border: "1.5px solid #bfdbfe",
-                borderRadius: "10px",
-                padding: "12px 18px",
-                display: "flex",
-                justifyContent: "space-between",
-                alignItems: "center",
-                marginBottom: "14px",
-              }}
-            >
-              <div>
-                <span className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: ".08em" }}>
-                  Primary Resistance Tactic
-                </span>
-                <div className="serif" style={{ fontSize: "20px", fontWeight: 700, color: "#0f172a", marginTop: "2px" }}>
-                  {highestII.displayName}
-                </div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                <span className="mono" style={{ fontSize: "24px", fontWeight: 800, color: "#1a56db" }}>
-                  {highestII.score}
-                </span>
-                <span className="mono" style={{ fontSize: "12px", color: "#64748b" }}>
-                  {" "}/ {highestII.max} pts
-                </span>
-              </div>
-            </div>
-
-            {/* Large Profile Chart */}
-            <div style={{ border: "1px solid #e2e8f0", borderRadius: "10px", padding: "8px 12px", background: "#ffffff", marginBottom: "14px" }}>
-              <ProfileChart totals={totalsII} highestTactic={highestII.name} height={310} />
-            </div>
-
-            {/* Table of the 7 tactics with sum / max for Column II */}
-            <div style={{ marginTop: "auto", marginBottom: "12px" }}>
-              <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: "6px" }}>
-                Column II Score Summary
-              </div>
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "10.5px" }}>
-                <thead>
-                  <tr style={{ background: "#f8fafc", borderBottom: "1.5px solid #cbd5e1" }}>
-                    <th style={{ textAlign: "left", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Tactic</th>
-                    <th style={{ textAlign: "center", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Statements</th>
-                    <th style={{ textAlign: "center", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Your Score</th>
-                    <th style={{ textAlign: "center", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Max</th>
-                    <th style={{ textAlign: "right", padding: "6px 8px", color: "#475569", fontWeight: 600 }}>Utilization</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {TACTIC_ORDER.map((tacticKey) => {
-                    const statementsCount = TACTIC_GROUPS[tacticKey].length;
-                    const max = statementsCount * 5;
-                    const sum = totalsII[tacticKey] ?? 0;
-                    const pct = Math.round((sum / max) * 100);
-                    const isTop = tacticKey === highestII.name;
-
-                    return (
-                      <tr
-                        key={tacticKey}
-                        style={{
-                          borderBottom: "1px solid #e2e8f0",
-                          background: isTop ? "#eff6ff" : "transparent",
-                          fontWeight: isTop ? 700 : 400,
-                        }}
-                      >
-                        <td style={{ padding: "6px 8px", color: isTop ? "#1d4ed8" : "#1e293b" }}>
-                          {TACTIC_LABELS[tacticKey]} {isTop && "★"}
-                        </td>
-                        <td className="mono" style={{ textAlign: "center", padding: "6px 8px", color: "#64748b" }}>
-                          {statementsCount}
-                        </td>
-                        <td className="mono" style={{ textAlign: "center", padding: "6px 8px", fontWeight: 700, color: isTop ? "#1d4ed8" : "#0f172a" }}>
-                          {sum}
-                        </td>
-                        <td className="mono" style={{ textAlign: "center", padding: "6px 8px", color: "#64748b" }}>
-                          {max}
-                        </td>
-                        <td className="mono" style={{ textAlign: "right", padding: "6px 8px", color: isTop ? "#1d4ed8" : "#475569" }}>
-                          {pct}%
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Footer */}
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 04 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 5: PERSONALISED FEEDBACK ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "16mm 16mm 12mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} width={70} />
-              <div className={styles.pageHeaderTitle}>Influencing Tactics</div>
-            </div>
-
-            <div style={{ marginBottom: "16px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "10px", color: "var(--b600)", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "4px" }}>
-                Diagnostic analysis
-              </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
-                Personalised Feedback
-              </h2>
-              <p style={{ fontSize: "11.5px", color: "#64748b", margin: 0, lineHeight: 1.5 }}>
-                Structured behavioural interpretation based on your ratings across both initial and resistant situations.
-              </p>
-            </div>
-
-            {/* Two Flexibility Gauges */}
-            <div
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 1fr",
-                gap: "14px",
-                marginBottom: "16px",
-              }}
-            >
-              <div
-                style={{
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "10px",
-                  padding: "12px 16px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                  <span className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1e3a8a", textTransform: "uppercase" }}>
-                    Initial Flexibility (Col I)
-                  </span>
-                  <span className="mono" style={{ fontSize: "18px", fontWeight: 800, color: "#1a56db" }}>
-                    {flexI}%
-                  </span>
-                </div>
-                <div style={{ height: "6px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden", marginBottom: "6px" }}>
-                  <div style={{ height: "100%", width: `${flexI}%`, background: "#1a56db", borderRadius: "999px" }} />
-                </div>
-                <div style={{ fontSize: "10.5px", color: "#64748b" }}>
-                  Level: <strong style={{ color: "#0f172a" }}>{flexDescI}</strong>
-                </div>
-              </div>
-
-              <div
-                style={{
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
-                  borderRadius: "10px",
-                  padding: "12px 16px",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                  <span className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1e3a8a", textTransform: "uppercase" }}>
-                    Resistance Flexibility (Col II)
-                  </span>
-                  <span className="mono" style={{ fontSize: "18px", fontWeight: 800, color: "#1a56db" }}>
-                    {flexII}%
-                  </span>
-                </div>
-                <div style={{ height: "6px", background: "#e2e8f0", borderRadius: "999px", overflow: "hidden", marginBottom: "6px" }}>
-                  <div style={{ height: "100%", width: `${flexII}%`, background: "#1a56db", borderRadius: "999px" }} />
-                </div>
-                <div style={{ fontSize: "10.5px", color: "#64748b" }}>
-                  Level: <strong style={{ color: "#0f172a" }}>{flexDescII}</strong>
-                </div>
-              </div>
-            </div>
-
-            {/* The 4 Feedback Paragraphs as 4 Cards */}
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px", flex: "1 1 auto" }}>
-              {/* Card 1: Primary Influencing Approach */}
-              <div
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid #e2e8f0",
-                  borderLeft: "4px solid #1a56db",
-                  borderRadius: "8px",
-                  padding: "14px 18px",
-                }}
-              >
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
-                  {feedback.primaryApproach.title}
-                </div>
-                <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.6, margin: 0 }}>
-                  {feedback.primaryApproach.text}
-                </p>
-              </div>
-
-              {/* Card 2: How You Handle Resistance */}
-              <div
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid #e2e8f0",
-                  borderLeft: "4px solid #1a56db",
-                  borderRadius: "8px",
-                  padding: "14px 18px",
-                }}
-              >
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
-                  {feedback.handleResistance.title}
-                </div>
-                <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.6, margin: 0 }}>
-                  {feedback.handleResistance.text}
-                </p>
-              </div>
-
-              {/* Card 3: Development Opportunities */}
-              <div
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid #e2e8f0",
-                  borderLeft: "4px solid #1a56db",
-                  borderRadius: "8px",
-                  padding: "14px 18px",
-                }}
-              >
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
-                  {feedback.development.title}
-                </div>
-                <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.6, margin: 0 }}>
-                  {feedback.development.text}
-                </p>
-              </div>
-
-              {/* Card 4: Influencing Flexibility */}
-              <div
-                style={{
-                  background: "#ffffff",
-                  border: "1px solid #e2e8f0",
-                  borderLeft: "4px solid #1a56db",
-                  borderRadius: "8px",
-                  padding: "14px 18px",
-                }}
-              >
-                <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", marginBottom: "6px" }}>
-                  {feedback.flexibility.title}
-                </div>
-                <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.6, margin: 0 }}>
-                  {feedback.flexibility.text}
-                </p>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 05 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 6: SCORING KEY ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "14mm 16mm 10mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={30} width={70} />
-              <div className={styles.pageHeaderTitle}>Influencing Tactics</div>
-            </div>
-
-            <div style={{ marginBottom: "10px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "10px", color: "var(--b600)", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}>
-                Evaluation methodology
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Scoring Key &amp; Item Ratings
-              </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0, lineHeight: 1.4 }}>
-                Participant rating (1–5) for each statement grouped into the 7 influencing tactics.
-              </p>
-            </div>
-
-            {/* Grid 1: Column I (First Attempt) */}
-            <div className={styles.scoringContainer}>
-              <div className="mono" style={{ fontSize: "10px", fontWeight: 700, color: "#1e3a8a", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: "4px" }}>
-                Column I — First attempt
-              </div>
-              <div className={styles.scoringGrid}>
-                {TACTIC_ORDER.map((g) => {
-                  const qlist = TACTIC_GROUPS[g] || [];
-                  const reversedQlist = qlist.slice().sort((a, b) => b - a);
-                  const emptyRowsCount = maxQuestionsInGroup - qlist.length;
-
-                  return (
-                    <div key={g} className={styles.groupColumn}>
-                      <div className={styles.groupTitle}>
-                        {TACTIC_LABELS[g]}
-                      </div>
-                      {reversedQlist.map((qnum) => {
-                        const val = answersArrI[qnum - 1] ?? "—";
-                        return (
-                          <div key={qnum} className={styles.qRow}>
-                            <div className={styles.badge}>{qnum}</div>
-                            <div className={styles.connector} />
-                            <div className={styles.valueBox}>{val}</div>
-                          </div>
-                        );
-                      })}
-                      {Array.from({ length: emptyRowsCount }).map((_, i) => (
-                        <div key={`empty-${i}`} className={styles.emptyRow} />
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className={styles.totals}>
-                {TACTIC_ORDER.map((g) => (
-                  <div key={g} className={styles.totalCol}>
-                    <div className={styles.totalNum}>{totalsI[g] ?? 0}</div>
-                    <div className={styles.totalLabel}>{TACTIC_LABELS[g]}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Grid 2: Column II (When Colleague Resists) */}
-            <div className={styles.scoringContainer}>
-              <div className="mono" style={{ fontSize: "10px", fontWeight: 700, color: "#1e3a8a", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: "4px" }}>
-                Column II — If colleague resists
-              </div>
-              <div className={styles.scoringGrid}>
-                {TACTIC_ORDER.map((g) => {
-                  const qlist = TACTIC_GROUPS[g] || [];
-                  const reversedQlist = qlist.slice().sort((a, b) => b - a);
-                  const emptyRowsCount = maxQuestionsInGroup - qlist.length;
-
-                  return (
-                    <div key={g} className={styles.groupColumn}>
-                      <div className={styles.groupTitle}>
-                        {TACTIC_LABELS[g]}
-                      </div>
-                      {reversedQlist.map((qnum) => {
-                        const val = answersArrII[qnum - 1] ?? "—";
-                        return (
-                          <div key={qnum} className={styles.qRow}>
-                            <div className={styles.badge}>{qnum}</div>
-                            <div className={styles.connector} />
-                            <div className={styles.valueBox}>{val}</div>
-                          </div>
-                        );
-                      })}
-                      {Array.from({ length: emptyRowsCount }).map((_, i) => (
-                        <div key={`empty-${i}`} className={styles.emptyRow} />
-                      ))}
-                    </div>
-                  );
-                })}
-              </div>
-              <div className={styles.totals}>
-                {TACTIC_ORDER.map((g) => (
-                  <div key={g} className={styles.totalCol}>
-                    <div className={styles.totalNum}>{totalsII[g] ?? 0}</div>
-                    <div className={styles.totalLabel}>{TACTIC_LABELS[g]}</div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 06 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
+        <ReportMiddle a={analysis} totalPages={totalPages} year={year} />
 
         {/* ================= PAGE 7: DISCLAIMER, PRIVACY AND TERMS ================= */}
         <section className={`report-page ${styles.page}`}>
@@ -906,7 +415,7 @@ export default async function ReportPage({ params }: PageProps) {
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
               <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 07 / {String(totalPages).padStart(2, "0")}
+                PAGE 14 / {String(totalPages).padStart(2, "0")}
               </div>
             </div>
           </div>
@@ -1028,13 +537,14 @@ export default async function ReportPage({ params }: PageProps) {
           <div className={styles.aboutPageFooter}>
             <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
             <div className={`${styles.pageFooterNum} mono`}>
-              PAGE 08 / {String(totalPages).padStart(2, "0")}
+              PAGE 15 / {String(totalPages).padStart(2, "0")}
             </div>
           </div>
         </section>
 
         {/* ================= PAGE 9: THANK YOU ================= */}
         <section
+          data-fit="free"
           className={`report-page ${styles.page}`}
           style={{ display: "flex", flexDirection: "column", padding: 0, backgroundColor: "#ffffff" }}
         >
@@ -1147,7 +657,7 @@ export default async function ReportPage({ params }: PageProps) {
             >
               <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 09 / 09
+                PAGE 16 / 16
               </div>
             </div>
           </div>

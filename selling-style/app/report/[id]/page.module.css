@@ -1248,3 +1248,1139 @@
     display: none !important;
   }
 }
+
+/* =========================================================================
+   PSYCHOLOGICAL REPORT LAYER
+   Added for the behavioural-interpretation pages. Everything below is
+   additive: the cover, suite, terms, about and closing pages keep their
+   original rules above.
+   ========================================================================= */
+
+/* ---- Section header -------------------------------------------------- */
+.secHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 9px;
+  border-bottom: 2px solid var(--b900, #061228);
+  margin-bottom: 13px;
+  flex-shrink: 0;
+}
+
+.secHeadMain {
+  min-width: 0;
+}
+
+.secEyebrow {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--b500, #1a56db);
+  margin-bottom: 4px;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.secTitle {
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.14;
+  color: var(--b900, #061228);
+  letter-spacing: -0.012em;
+  margin: 0;
+}
+
+.secStandfirst {
+  font-size: 11px;
+  line-height: 1.52;
+  color: #52657d;
+  margin-top: 5px;
+  max-width: 135mm;
+}
+
+.secHeadNum {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 0.85;
+  color: #e4ebf4;
+  font-family: 'IBM Plex Mono', monospace;
+  flex-shrink: 0;
+}
+
+/* ---- Generic stacks -------------------------------------------------- */
+.stack {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.stack8 { gap: 8px; }
+.stack10 { gap: 10px; }
+.stack12 { gap: 12px; }
+.stack14 { gap: 14px; }
+
+/* ---- Insight card ---------------------------------------------------- */
+.insightCard {
+  background: #ffffff;
+  border: 1px solid #dfe6f0;
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+
+.insightCardAccent {
+  border-color: #bfd4f4;
+  background: #f9fbff;
+  border-left: 3px solid var(--b500, #1a56db);
+}
+
+.insightCardMuted {
+  background: #f8fafc;
+  border-color: #e4e9f1;
+}
+
+.insightLabel {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--b500, #1a56db);
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 4px;
+}
+
+.insightLabelMuted {
+  color: #7b8da3;
+}
+
+.insightTitle {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--b900, #061228);
+  margin-bottom: 3px;
+  line-height: 1.3;
+}
+
+.insightBody {
+  font-size: 11px;
+  line-height: 1.56;
+  color: #3a4b61;
+  margin: 0;
+}
+
+.insightBody + .insightBody {
+  margin-top: 5px;
+}
+
+/* ---- Evidence line (what a claim rests on) --------------------------- */
+.evidence {
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: #6b7f96;
+  font-family: 'IBM Plex Mono', monospace;
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px dotted #d4dde9;
+}
+
+.evidenceInline {
+  font-size: 9.5px;
+  line-height: 1.5;
+  color: #6b7f96;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* ---- Hero block ------------------------------------------------------ */
+.heroBlock {
+  background: linear-gradient(135deg, #061228 0%, #0f3460 58%, #1144a0 100%);
+  border-radius: 11px;
+  padding: 18px 22px 17px;
+  color: #ffffff;
+  position: relative;
+  overflow: hidden;
+}
+
+.heroKicker {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #9dc0f5;
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 7px;
+}
+
+.heroName {
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.015em;
+  margin: 0 0 4px;
+  color: #ffffff;
+}
+
+.heroBlend {
+  font-size: 12px;
+  font-weight: 600;
+  color: #bfd7fb;
+  font-style: italic;
+  margin-bottom: 10px;
+}
+
+.heroOrientation {
+  font-size: 11px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.88);
+  padding-top: 9px;
+  border-top: 1px solid rgba(157, 192, 245, 0.3);
+  margin: 0;
+}
+
+.heroScoreStrip {
+  display: flex;
+  gap: 7px;
+  margin-top: 11px;
+}
+
+.heroScoreCell {
+  flex: 1;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(157, 192, 245, 0.22);
+  border-radius: 6px;
+  padding: 6px 8px;
+  min-width: 0;
+}
+
+.heroScoreCellTop {
+  background: rgba(147, 197, 253, 0.2);
+  border-color: rgba(147, 197, 253, 0.5);
+}
+
+.heroScoreCode {
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: #9dc0f5;
+  font-family: 'IBM Plex Mono', monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Now carries an emphasis word ("Close second") rather than a numeral, so it
+   wraps to the cell width instead of sitting on one monospaced line. */
+.heroScoreVal {
+  font-size: 10px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+  margin-top: 3px;
+}
+
+/* ---- Participant data strip ------------------------------------------ */
+.metaStrip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid #dfe6f0;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.metaCell {
+  padding: 7px 11px;
+  border-right: 1px solid #eef2f7;
+  min-width: 0;
+}
+
+.metaCell:last-child {
+  border-right: none;
+}
+
+.metaCellKey {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #9aabc0;
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 2px;
+}
+
+.metaCellVal {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--b900, #061228);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ---- Findings list --------------------------------------------------- */
+.findingList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.findingRow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.findingNum {
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  background: var(--b50, #eff6ff);
+  border: 1px solid var(--b200, #bfdbfe);
+  color: var(--b600, #1144a0);
+  font-size: 8.5px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  margin-top: 1px;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.findingText {
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: #3a4b61;
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---- Grids ----------------------------------------------------------- */
+.grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.grid2w {
+  display: grid;
+  grid-template-columns: 1.25fr 1fr;
+  gap: 14px;
+}
+
+.grid4 {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+/* ---- Dimension readings ---------------------------------------------- */
+.dimRead {
+  display: flex;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #f9fbff;
+  border: 1px solid #e2eaf6;
+}
+
+.dimReadLow {
+  background: #f8fafc;
+  border-color: #e8ecf2;
+}
+
+.dimReadIdx {
+  width: 36px;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.dimReadIdxVal {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--b500, #1a56db);
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.dimReadIdxValLow {
+  color: #8698ad;
+}
+
+.dimReadIdxBand {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8698ad;
+  margin-top: 2px;
+  font-family: 'IBM Plex Mono', monospace;
+  line-height: 1.2;
+}
+
+.dimReadBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.dimReadName {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--b900, #061228);
+  margin-bottom: 2px;
+}
+
+.dimReadText {
+  font-size: 10.5px;
+  line-height: 1.5;
+  color: #3a4b61;
+  margin: 0;
+}
+
+/* ---- Situation block -------------------------------------------------- */
+.sitBlock {
+  border: 1px solid #dfe6f0;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+.sitHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 13px;
+  background: var(--b900, #061228);
+}
+
+.sitHeadTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: #ffffff;
+  letter-spacing: -0.005em;
+}
+
+.sitHeadTag {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #9dc0f5;
+  font-family: 'IBM Plex Mono', monospace;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sitBody {
+  padding: 9px 13px 11px;
+}
+
+.sitFrame {
+  font-size: 10px;
+  line-height: 1.5;
+  color: #64748b;
+  font-style: italic;
+  margin: 0 0 8px;
+}
+
+.sitChoices {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 9px;
+}
+
+.sitChoice {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  background: #f8fafc;
+  border-radius: 5px;
+  padding: 5px 9px;
+}
+
+.sitChoiceTag {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: var(--b600, #1144a0);
+  background: #ffffff;
+  border: 1px solid var(--b200, #bfdbfe);
+  border-radius: 3px;
+  padding: 1px 5px;
+  flex-shrink: 0;
+  font-family: 'IBM Plex Mono', monospace;
+  white-space: nowrap;
+  margin-top: 1px;
+}
+
+.sitChoiceText {
+  font-size: 10px;
+  line-height: 1.48;
+  color: #3a4b61;
+  flex: 1;
+  min-width: 0;
+}
+
+.sitInterp {
+  font-size: 10.5px;
+  line-height: 1.55;
+  color: var(--b900, #061228);
+  padding-top: 8px;
+  border-top: 1px solid #eef2f7;
+  margin: 0;
+}
+
+.sitInterp strong {
+  color: var(--b600, #1144a0);
+}
+
+.sitDiverge {
+  font-size: 9.5px;
+  line-height: 1.45;
+  color: #92562a;
+  background: #fff8f0;
+  border: 1px solid #f6dfc4;
+  border-radius: 5px;
+  padding: 5px 9px;
+  margin-top: 7px;
+}
+
+/* ---- Style composition cards ----------------------------------------- */
+.compCard {
+  border: 1px solid #dfe6f0;
+  border-radius: 8px;
+  padding: 9px 12px;
+  background: #ffffff;
+  display: flex;
+  flex-direction: column;
+}
+
+.compCardTop {
+  border-color: #bfd4f4;
+  background: #f9fbff;
+}
+
+.compCardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.compCardName {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--b900, #061228);
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.compCardRank {
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #8698ad;
+  font-family: 'IBM Plex Mono', monospace;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.compCardScore {
+  font-size: 9px;
+  font-weight: 700;
+  color: var(--b500, #1a56db);
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 5px;
+}
+
+.compCardText {
+  font-size: 10px;
+  line-height: 1.48;
+  color: #3a4b61;
+  margin: 0;
+}
+
+.compBar {
+  height: 4px;
+  border-radius: 2px;
+  background: #eef2f7;
+  overflow: hidden;
+  margin: 5px 0 6px;
+}
+
+.compBarFill {
+  height: 100%;
+  border-radius: 2px;
+}
+
+/* ---- Strength / blind spot entries ----------------------------------- */
+.spotRow {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 11px;
+  border-radius: 7px;
+  border: 1px solid #e2eaf6;
+  background: #f9fbff;
+}
+
+.spotRowWarn {
+  border-color: #f0dcc8;
+  background: #fffcf8;
+}
+
+.spotIcon {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 700;
+  margin-top: 1px;
+  background: var(--b100, #dbeafe);
+  color: var(--b600, #1144a0);
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.spotIconWarn {
+  background: #fbe8d4;
+  color: #92562a;
+}
+
+.spotBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.spotLabel {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--b900, #061228);
+  margin-bottom: 2px;
+}
+
+.spotText {
+  font-size: 10px;
+  line-height: 1.5;
+  color: #3a4b61;
+  margin: 0;
+}
+
+.spotEvidence {
+  font-size: 9px;
+  line-height: 1.45;
+  color: #7b8da3;
+  font-family: 'IBM Plex Mono', monospace;
+  margin-top: 4px;
+}
+
+/* ---- Roadmap --------------------------------------------------------- */
+.roadGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.roadCol {
+  border: 1px solid #dfe6f0;
+  border-radius: 9px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.roadColHead {
+  padding: 8px 11px;
+  background: var(--b900, #061228);
+}
+
+.roadHorizon {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.2;
+}
+
+.roadWindow {
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #9dc0f5;
+  font-family: 'IBM Plex Mono', monospace;
+  margin-top: 2px;
+}
+
+.roadColBody {
+  padding: 9px 11px 10px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.roadFocus {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--b600, #1144a0);
+  line-height: 1.35;
+  margin-bottom: 7px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.roadActions {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.roadAction {
+  display: flex;
+  gap: 7px;
+  font-size: 9.5px;
+  line-height: 1.48;
+  color: #3a4b61;
+}
+
+.roadActionDot {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--b400, #3b82f6);
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+.roadMarker {
+  margin-top: auto;
+  font-size: 9px;
+  line-height: 1.45;
+  color: #15803d;
+  background: #f4fbf6;
+  border: 1px solid #cfe8d8;
+  border-radius: 5px;
+  padding: 6px 8px;
+}
+
+.roadMarkerLabel {
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #15803d;
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 2px;
+}
+
+/* ---- Development lists ----------------------------------------------- */
+.devGrid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.devCol {
+  background: #f8fafc;
+  border: 1px solid #e4e9f1;
+  border-radius: 8px;
+  padding: 9px 11px;
+}
+
+.devColTitle {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--b500, #1a56db);
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 6px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid #e4e9f1;
+}
+
+.devList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.devItem {
+  font-size: 9.5px;
+  line-height: 1.48;
+  color: #3a4b61;
+  padding-left: 9px;
+  position: relative;
+}
+
+.devItem::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: #9fb3cd;
+}
+
+/* ---- Response record table ------------------------------------------- */
+.respTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9.5px;
+}
+
+.respTable th {
+  text-align: left;
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #7b8da3;
+  font-family: 'IBM Plex Mono', monospace;
+  padding: 0 7px 5px;
+  border-bottom: 1.5px solid var(--b900, #061228);
+}
+
+.respTable td {
+  padding: 5px 7px;
+  border-bottom: 1px solid #eef2f7;
+  color: #3a4b61;
+  line-height: 1.45;
+  vertical-align: top;
+}
+
+.respTable tr:nth-child(even) td {
+  background: #fafbfd;
+}
+
+.respNum {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  color: var(--b900, #061228);
+  width: 26px;
+}
+
+.respLetter {
+  font-family: 'IBM Plex Mono', monospace;
+  font-weight: 700;
+  color: var(--b500, #1a56db);
+  width: 22px;
+  text-align: center;
+}
+
+.respStyle {
+  width: 116px;
+  font-weight: 600;
+  color: var(--b700, #0f3460);
+  font-size: 9px;
+}
+
+/* ---- Method / integrity note ----------------------------------------- */
+.methodNote {
+  background: #f8fafc;
+  border: 1px solid #d9e1ec;
+  border-radius: 8px;
+  padding: 11px 14px;
+}
+
+.methodTitle {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--b900, #061228);
+  font-family: 'IBM Plex Mono', monospace;
+  margin-bottom: 6px;
+}
+
+.methodList {
+  margin: 0;
+  padding-left: 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.methodList li {
+  font-size: 10px;
+  line-height: 1.5;
+  color: #3a4b61;
+}
+
+/* ---- Pull quote ------------------------------------------------------ */
+.pullQuote {
+  border-left: 3px solid var(--b400, #3b82f6);
+  padding: 2px 0 2px 13px;
+  font-size: 11.5px;
+  line-height: 1.55;
+  color: var(--b800, #0d2040);
+  font-style: italic;
+}
+
+/* ---- Scale caption --------------------------------------------------- */
+.scaleCaption {
+  font-size: 8.5px;
+  line-height: 1.45;
+  color: #8698ad;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* ---- Strengths / blind spots side by side ----------------------------- */
+.spotColumns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  align-items: start;
+}
+
+.spotColumn {
+  min-width: 0;
+}
+
+.spotColumn .insightLabel {
+  margin-bottom: 7px;
+}
+
+.sitChoiceRef {
+  color: #7b8da3;
+  font-style: italic;
+}
+
+/* ---------------------------------------------------------------------------
+   PAGE 3 — TABLE OF CONTENTS
+   A full page of its own, matching the Conflict Resolution report, so the
+   suite page is no longer carrying two jobs at once.
+--------------------------------------------------------------------------- */
+.tocStandfirst {
+  font-size: 11px;
+  color: #334155;
+  line-height: 1.55;
+  margin: 6px 0 14px;
+}
+
+.tocTable {
+  display: flex;
+  flex-direction: column;
+}
+
+.tocHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 8.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 1.4px solid #0f3460;
+}
+
+.tocRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  font-size: 11.5px;
+  color: #1e293b;
+  padding: 9.5px 2px;
+  border-bottom: 1px solid #eef2f7;
+}
+
+.tocRow span:last-child {
+  color: #64748b;
+  font-size: 10.5px;
+  flex-shrink: 0;
+}
+
+/* ---------------------------------------------------------------------------
+   PAGE 10 — BEHAVIOURAL INTERPRETATION
+--------------------------------------------------------------------------- */
+.interpPanel {
+  border: 1px solid #e3e9f2;
+  border-radius: 12px;
+  background: #fcfdff;
+  padding: 18px 20px 16px;
+}
+
+.interpTop {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.interpChart {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.interpLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.interpLegendRow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  background: #ffffff;
+  border: 1px solid #eef2f7;
+}
+
+.interpLegendRowTop {
+  border-color: #c7d9f7;
+  background: #f5f9ff;
+}
+
+.interpLegendNum {
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  color: #ffffff;
+  font-size: 9px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.interpLegendName {
+  font-size: 11px;
+  font-weight: 600;
+  color: #0f3460;
+  flex: 1;
+}
+
+.interpLegendVal {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+.interpReadBox {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #e8edf5;
+}
+
+.interpReadLabel {
+  font-size: 9px;
+  letter-spacing: 0.15em;
+  text-transform: uppercase;
+  color: #1a56db;
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.interpReadText {
+  font-size: 10.8px;
+  line-height: 1.62;
+  color: #334155;
+  margin: 0;
+}
+
+.interpNote {
+  margin-top: 12px;
+  padding: 9px 11px;
+  border-radius: 8px;
+  background: #f6f8fc;
+  border-left: 2.5px solid #9fb3cd;
+  font-size: 10.2px;
+  line-height: 1.55;
+  color: #475569;
+}
+
+/* ---------------------------------------------------------------------------
+   PAGE 11 — FOUR-STYLE DISTRIBUTION (replaces the duplicated radar)
+--------------------------------------------------------------------------- */
+.distList {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.distRow {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.distHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.distName {
+  font-size: 10.5px;
+  color: #475569;
+}
+
+.distNameTop {
+  font-size: 10.5px;
+  color: #0f3460;
+  font-weight: 700;
+}
+
+.distVal {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
+}
+
+/* Structural readouts on the Behavioural Interpretation page. These describe
+   the shape of the profile (how many styles were used, how separated the top
+   is, how consistent behaviour was) rather than interpreting it — the
+   composition page that follows does the interpreting. */
+.interpReadouts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.interpReadout {
+  border: 1px solid #e8edf5;
+  border-radius: 9px;
+  background: #ffffff;
+  padding: 11px 12px 12px;
+}
+
+.interpReadoutVal {
+  font-size: 19px;
+  font-weight: 700;
+  color: #0f3460;
+  line-height: 1.1;
+}
+
+.interpReadoutKey {
+  font-size: 8.5px;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  font-weight: 700;
+  margin: 5px 0 6px;
+}
+
+.interpReadoutText {
+  font-size: 9.8px;
+  line-height: 1.55;
+  color: #475569;
+  margin: 0;
+}

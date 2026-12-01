@@ -240,3 +240,7 @@ if (failedCount > 0) {
 } else {
   process.exit(0);
 }
+
+// Standalone CJS script: this marks the file as a module so its top-level
+// declarations do not collide with the other scripts under tsc.
+export {};

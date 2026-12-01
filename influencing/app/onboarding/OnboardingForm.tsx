@@ -209,7 +209,7 @@ export function OnboardingForm({
               }}
             />
             <span>
-              I consent to providing my details for My Selling Style. Learn more in our{" "}
+              I consent to providing my details for Influencing Tactics. Learn more in our{" "}
               <Link
                 href="/privacy"
                 target="_blank"

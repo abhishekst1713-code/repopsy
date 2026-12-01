@@ -3,8 +3,8 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getEffectiveStatus } from "@/lib/attemptStatus";
 import { computeCoachingResult } from "@/lib/coaching/scoring";
-import { CHOICE_LABELS, CaseChoice, TEXT_MAX_LENGTH } from "@/lib/coaching/content";
-import { checkTextQuality } from "@/lib/coaching/textQuality";
+import { CASES, CHOICE_LABELS, CaseChoice, TEXT_MAX_LENGTH } from "@/lib/coaching/content";
+import { checkTextQuality, isCopyOfReference, isDegenerateResponseSet } from "@/lib/coaching/textQuality";
 
 const VALID_CHOICES = ["c", "s", "b"];
 const JUSTIFICATION_MIN_WORDS = 5;
@@ -81,7 +81,23 @@ export async function POST(
         missingErrors.push(`Case ${i}: justification is required.`);
       } else if (checkTextQuality(just, JUSTIFICATION_MIN_WORDS).isGibberish) {
         missingErrors.push(`Case ${i}: justification does not look like a written response.`);
+      } else {
+        const caseText = CASES.find((c) => c.id === i)?.text || "";
+        if (isCopyOfReference(just, caseText)) {
+          missingErrors.push(`Case ${i}: justification just repeats the case's scenario text — please write your own reasoning.`);
+        }
       }
+    }
+
+    // Catches the same text pasted into multiple case justifications — a
+    // real pattern seen in attempts where this inflated reasoning-depth
+    // scores without reflecting distinct reasoning per case.
+    const allJustifications = Array.from({ length: 5 }, (_, idx) => {
+      const entry = cases[String(idx + 1)] || cases[idx + 1];
+      return typeof entry?.justification === "string" ? entry.justification : "";
+    });
+    if (isDegenerateResponseSet(allJustifications)) {
+      missingErrors.push("The same text appears in multiple case justifications — please write distinct reasoning for each case.");
     }
 
     // Validate 9 learning responses
@@ -91,16 +107,24 @@ export async function POST(
       { key: "sd", label: "Stop doing" },
     ] as const;
 
+    const allLearningResponses: string[] = [];
     for (const sec of learningSections) {
       const arr = Array.isArray(learning[sec.key]) ? learning[sec.key] : [];
       for (let i = 0; i < 3; i++) {
         const val = typeof arr[i] === "string" ? arr[i].trim() : "";
+        allLearningResponses.push(val);
         if (!val) {
           missingErrors.push(`${sec.label} #${i + 1} is required.`);
         } else if (checkTextQuality(val, LEARNING_MIN_WORDS).isGibberish) {
           missingErrors.push(`${sec.label} #${i + 1} does not look like a written response.`);
         }
       }
+    }
+
+    // Same reuse-detection as the case justifications, applied across all
+    // nine learning-reflection fields (which span three different prompts).
+    if (isDegenerateResponseSet(allLearningResponses)) {
+      missingErrors.push("The same text appears in multiple learning-reflection fields — please write a distinct response for each one.");
     }
 
     if (missingErrors.length > 0) {

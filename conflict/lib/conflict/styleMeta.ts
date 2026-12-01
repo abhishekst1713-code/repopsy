@@ -14,6 +14,20 @@ export interface StyleMeta {
   limits: string;
   usefulContexts: string;
   workplaceImplication: string;
+  // Additive, second-person-ready counterparts of the fields above, used by
+  // insights.ts when building sentences of the form "you {strengthClause}" /
+  // "you {limitClause}" / "a situation where {contextClause}". `strengths`,
+  // `limits` and `usefulContexts` stay as comma-joined descriptive prose
+  // (rendered standalone after a "Strengths:" / "Limits:" / "Useful when:"
+  // label on the Style-by-Style page), so they are written in a mix of forms
+  // that doesn't always agree grammatically with a "you ___" subject or with
+  // "a situation where ___ applies". These three fields carry the same,
+  // already-true content rewritten as plain base-verb-form clauses (for
+  // strengthClause/limitClause) or situation clauses (for contextClause) so
+  // they can be embedded safely in either sentence shape.
+  strengthClause: string;
+  limitClause: string;
+  contextClause: string;
 }
 
 export const STYLE_META: Record<ConflictIntention, StyleMeta> = {
@@ -29,6 +43,9 @@ export const STYLE_META: Record<ConflictIntention, StyleMeta> = {
       "emergencies that need a fast call, unpopular decisions that still need implementing, and situations where someone may otherwise take advantage of a more yielding stance",
     workplaceImplication:
       "decisions move quickly, but deliberately creating space for dissent becomes important so other views are not simply overridden",
+    strengthClause: "act quickly and decisively, and stand firm on points that genuinely matter",
+    limitClause: "crowd out other people's input when this becomes the default rather than the exception",
+    contextClause: "time or principle leaves little room to negotiate",
   },
   Collaborating: {
     intention: "Collaborating",
@@ -42,6 +59,9 @@ export const STYLE_META: Record<ConflictIntention, StyleMeta> = {
       "complex problems where more than one interest is legitimate, and situations where both the quality of the outcome and the long-term relationship matter",
     workplaceImplication:
       "most effective where trust and candor already exist on the team; less efficient as a default when a quick call is genuinely all that is needed",
+    strengthClause: "work through an issue until you reach a solution that genuinely satisfies both sides",
+    limitClause: "spend more time and energy reaching a decision than a given situation may actually need",
+    contextClause: "the problem is complex enough that more than one interest is legitimately at stake",
   },
   Avoiding: {
     intention: "Avoiding",
@@ -55,6 +75,9 @@ export const STYLE_META: Record<ConflictIntention, StyleMeta> = {
       "genuinely trivial issues, moments when more information or a cooling-off period is needed, and situations where confronting the issue head-on would cost more than it would gain",
     workplaceImplication:
       "useful for triage and short-term de-escalation, but risky as the default response whenever a disagreement is substantive",
+    strengthClause: "let emotional temperature drop before it clouds anyone's judgement",
+    limitClause: "let a real disagreement sit unresolved until it resurfaces later, often at a worse moment",
+    contextClause: "the issue is genuinely minor or more information or a cooling-off period is needed first",
   },
   Accommodating: {
     intention: "Accommodating",
@@ -68,6 +91,9 @@ export const STYLE_META: Record<ConflictIntention, StyleMeta> = {
       "when the issue matters substantially more to the other party, when preserving the relationship outweighs the specific outcome, and when conceding signals good faith",
     workplaceImplication:
       "a stabilizing style for the team, but it benefits from an occasional, deliberate assertive counterbalance on issues that genuinely matter to the individual",
+    strengthClause: "set your own position aside to preserve the relationship and build goodwill you can draw on later",
+    limitClause: "leave your own interests or expertise unvoiced",
+    contextClause: "the issue matters substantially more to the other party than it does to you",
   },
   Compromising: {
     intention: "Compromising",
@@ -81,6 +107,9 @@ export const STYLE_META: Record<ConflictIntention, StyleMeta> = {
       "deadlocks between parties of comparable power, temporary settlements under a deadline, and as a fallback when a fully collaborative solution is not reachable",
     workplaceImplication:
       "a practical, fast default under pressure, but is not a substitute for collaborative problem-solving when the issue is consequential enough to warrant the extra time",
+    strengthClause: "find a timely, workable middle ground even under real time pressure",
+    limitClause: "settle for an outcome that doesn't fully satisfy either side",
+    contextClause: "two parties of roughly equal standing need to move forward quickly",
   },
 };
 

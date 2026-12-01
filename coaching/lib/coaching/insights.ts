@@ -156,6 +156,7 @@ export interface DimensionScore {
   label: string;
   score: number | null; // null = insufficient data
   band: "Strong" | "Moderate" | "Developing" | null; // Strong >=75, Moderate 50-74, Developing <50
+  insufficientReason?: string | null; // why score is null, when it's due to a data-quality issue rather than missing input
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -180,9 +181,21 @@ export function computeDimensionScores(input: {
   guidance: GuidanceResponseResult;
   avgJustificationWords: number;
   avgLearningWords: number;
+  justificationIssue?: string | null;
+  learningIssue?: string | null;
 }): DimensionScore[] {
-  const { p1Secs, p1Complete, p1Found, p1Pace, p2Pace, guidance, avgJustificationWords, avgLearningWords } =
-    input;
+  const {
+    p1Secs,
+    p1Complete,
+    p1Found,
+    p1Pace,
+    p2Pace,
+    guidance,
+    avgJustificationWords,
+    avgLearningWords,
+    justificationIssue,
+    learningIssue,
+  } = input;
 
   const independentExecution = p1Complete
     ? clamp(Math.round(100 - (p1Secs / 600) * 60), 40, 100)
@@ -207,8 +220,13 @@ export function computeDimensionScores(input: {
           100
         );
 
-  const diagnosticClarity = clamp(Math.round(avgJustificationWords * 4), 20, 100);
-  const reflectiveCapacity = clamp(Math.round(avgLearningWords * 4), 20, 100);
+  // Word count is only a meaningful proxy for reasoning/reflection depth when
+  // the responses are actually distinct from one another. When the same text
+  // was reused across fields (see justificationIssue/learningIssue), scoring
+  // by word count would reward repetition rather than penalize it — so the
+  // score is withheld instead of manufactured.
+  const diagnosticClarity = justificationIssue ? null : clamp(Math.round(avgJustificationWords * 4), 20, 100);
+  const reflectiveCapacity = learningIssue ? null : clamp(Math.round(avgLearningWords * 4), 20, 100);
 
   return [
     {
@@ -234,12 +252,14 @@ export function computeDimensionScores(input: {
       label: "Diagnostic Clarity",
       score: diagnosticClarity,
       band: bandFor(diagnosticClarity),
+      insufficientReason: diagnosticClarity === null ? justificationIssue : null,
     },
     {
       key: "reflective-capacity",
       label: "Reflective Capacity",
       score: reflectiveCapacity,
       band: bandFor(reflectiveCapacity),
+      insufficientReason: reflectiveCapacity === null ? learningIssue : null,
     },
   ];
 }

@@ -1,0 +1,1141 @@
+/* ==========================================================================
+   Styles for the redesigned middle content pages of the Managerial Response
+   Exercise report (Table of Contents and pages 4 onward).
+
+   TYPE SCALE — every size on these pages comes from one of these tokens.
+   Nothing declares a one-off font-size, so the pages stay consistent with
+   each other.
+
+     --fs-h2      26px    page heading
+     --fs-title   16px    card / block titles
+     --fs-lead    12.5px  the lead paragraph under a page heading
+     --fs-body    11px    all running prose
+     --fs-sub     10.2px  captions, quotes, secondary prose
+     --fs-meta    9.2px   mono values and inline meta
+     --fs-label   9px     uppercase section labels
+     --fs-micro   8.2px   uppercase badges and tiny labels
+
+   The cover, the tool-suite page and the three closing pages keep using
+   page.module.css and are not affected by anything in this file.
+   ========================================================================== */
+
+.inner {
+  --fs-h2: 26px;
+  --fs-title: 16px;
+  --fs-lead: 12.5px;
+  --fs-body: 11px;
+  --fs-sub: 10.2px;
+  --fs-meta: 9.2px;
+  --fs-label: 9px;
+  --fs-micro: 8.2px;
+
+  --lh-body: 1.5;
+  --lh-tight: 1.42;
+
+  --ink: #061228;
+  --ink2: #334155;
+  --ink3: #64748b;
+  --ink4: #94a3b8;
+  --line: rgba(17, 68, 160, 0.14);
+  --line-soft: rgba(17, 68, 160, 0.08);
+  --brand: #1a56db;
+
+  /* shared horizontal rhythm: every block on every page starts and ends here */
+  height: 100%;
+  padding: 36px 56px 24px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 1;
+}
+
+/* ---------- page scaffolding ---------- */
+
+.head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.headTitle {
+  font-size: var(--fs-label);
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+
+.body {
+  flex: 1;
+  padding-top: 14px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.foot {
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: var(--fs-meta);
+  color: var(--ink4);
+  letter-spacing: 0.04em;
+  flex-shrink: 0;
+}
+
+.footNum {
+  font-size: var(--fs-meta);
+  color: var(--ink3);
+  letter-spacing: 0.06em;
+}
+
+.eyebrow {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--brand);
+  margin-bottom: 3px;
+}
+
+.h2 {
+  font-size: var(--fs-h2);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+  margin-bottom: 5px;
+}
+
+.sub {
+  font-size: var(--fs-lead);
+  color: var(--ink3);
+  line-height: var(--lh-body);
+  margin-bottom: 12px;
+  max-width: 620px;
+}
+
+.sectionLabel {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  margin: 11px 0 5px;
+}
+
+.sectionLabel:first-child {
+  margin-top: 0;
+}
+
+.caption {
+  font-size: var(--fs-sub);
+  color: var(--ink3);
+  line-height: var(--lh-body);
+  margin-top: 5px;
+}
+
+/* ---------- Table of contents ---------- */
+
+.tocTable {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+}
+
+.tocHeaderRow {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-label);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  font-weight: 700;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tocRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+  font-size: var(--fs-body);
+  color: #1e293b;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.tocRowCurrent {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- Executive summary ---------- */
+
+.dominantBanner {
+  border: 1px solid rgba(17, 68, 160, 0.2);
+  border-left: 4px solid var(--brand);
+  background: linear-gradient(180deg, #f6f9ff 0%, #ffffff 100%);
+  border-radius: 6px;
+  padding: 13px 16px;
+  margin-bottom: 11px;
+}
+
+.dominantPill {
+  display: inline-block;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: var(--brand);
+  padding: 3px 9px;
+  border-radius: 3px;
+  font-weight: 700;
+}
+
+.dominantName {
+  font-size: 27px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.16;
+  margin: 8px 0 5px;
+}
+
+.dominantLead {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-body);
+}
+
+.metricRow {
+  display: flex;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.metric {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #ffffff;
+  padding: 6px 9px;
+}
+
+.metricLabel {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  font-weight: 700;
+}
+
+.metricValue {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.35;
+}
+
+.metricNote {
+  font-size: var(--fs-micro);
+  color: var(--ink4);
+  line-height: 1.35;
+}
+
+.para {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: 1.58;
+  margin-bottom: 4px;
+}
+
+/* A single mono strip that carries the numbers, so the prose does not have to. */
+.evidenceStrip {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-meta);
+  color: var(--ink2);
+  line-height: 1.55;
+  background: rgba(17, 68, 160, 0.045);
+  border-radius: 4px;
+  padding: 7px 10px;
+  margin-top: 7px;
+}
+
+.twoCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.panel {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px 12px;
+  background: #fbfcfe;
+}
+
+.panelPositive {
+  border-left: 3px solid #10b981;
+}
+
+.panelWatch {
+  border-left: 3px solid #f59e0b;
+}
+
+.panelTitle {
+  font-size: var(--fs-label);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink);
+  margin-bottom: 7px;
+}
+
+.panelList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.panelList li {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-body);
+}
+
+.panelList li strong {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.evidenceTag {
+  display: inline-block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-micro);
+  color: var(--brand);
+  background: rgba(26, 86, 219, 0.08);
+  border-radius: 3px;
+  padding: 1px 5px;
+  margin-right: 5px;
+  white-space: nowrap;
+}
+
+.priorityBox {
+  border: 1px solid rgba(26, 86, 219, 0.28);
+  background: #0d2b52;
+  border-radius: 6px;
+  padding: 12px 15px;
+  margin-top: 11px;
+}
+
+.priorityLabel {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #93c5fd;
+  font-weight: 700;
+}
+
+.priorityTitle {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: #ffffff;
+  line-height: 1.3;
+  margin: 4px 0 6px;
+}
+
+.priorityText {
+  font-size: var(--fs-body);
+  color: #cbd5e1;
+  line-height: var(--lh-body);
+}
+
+/* ---------- Score analysis ---------- */
+
+.scoreTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+}
+
+.scoreTable th {
+  text-align: left;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  font-weight: 700;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.scoreTable td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink2);
+  vertical-align: middle;
+  line-height: var(--lh-tight);
+}
+
+.scoreTable tbody tr.dominantRow {
+  background: rgba(26, 86, 219, 0.06);
+}
+
+.scoreTable tbody tr.dominantRow td {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.num {
+  text-align: center;
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.numRight {
+  text-align: right;
+  font-family: "IBM Plex Mono", monospace;
+}
+
+.swatch {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  margin-right: 6px;
+  vertical-align: baseline;
+}
+
+.effBadge {
+  display: inline-block;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.effMore {
+  background: rgba(16, 185, 129, 0.13);
+  color: #047857;
+}
+
+.effLess {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+.domStar {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #ffffff;
+  background: var(--brand);
+  padding: 2px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+
+.noteBox {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #f8fafc;
+  padding: 10px 13px;
+  margin-top: 10px;
+}
+
+.noteBoxWarn {
+  background: #fffbeb;
+  border-color: rgba(217, 119, 6, 0.26);
+}
+
+.noteList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.noteList li {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-body);
+  padding-left: 12px;
+  position: relative;
+}
+
+.noteList li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--brand);
+}
+
+.noteBoxWarn .noteList li::before {
+  background: #d97706;
+}
+
+/* ---------- Response profile ---------- */
+
+.obsRow {
+  display: flex;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.obsCard {
+  flex: 1;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 9px 11px;
+  background: #ffffff;
+}
+
+.obsLabel {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  font-weight: 700;
+}
+
+.obsValue {
+  font-size: var(--fs-lead);
+  font-weight: 700;
+  color: var(--ink);
+  margin: 3px 0 4px;
+  line-height: 1.25;
+}
+
+.obsText {
+  font-size: var(--fs-sub);
+  color: var(--ink2);
+  line-height: var(--lh-tight);
+}
+
+.orientRow {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.orientBars {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.orientItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.orientHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  font-weight: 600;
+}
+
+.orientHead span:last-child {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--brand);
+  font-weight: 700;
+}
+
+.orientTrack {
+  height: 9px;
+  background: rgba(17, 68, 160, 0.07);
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.orientFill {
+  height: 100%;
+  border-radius: 5px;
+  background: var(--brand);
+}
+
+.orientFillAlt {
+  background: #10b981;
+}
+
+.orientNote {
+  font-size: var(--fs-sub);
+  color: var(--ink3);
+  line-height: var(--lh-tight);
+}
+
+/* ---------- Style interpretation cards ---------- */
+
+.styleGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.styleCard {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 7px 12px 8px;
+  background: #ffffff;
+  border-left-width: 3px;
+  border-left-style: solid;
+}
+
+.styleCardDominant {
+  background: #f7faff;
+  border-color: rgba(26, 86, 219, 0.3);
+}
+
+.styleCardHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.styleCardName {
+  font-size: var(--fs-title);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.styleCardTags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  padding-top: 2px;
+}
+
+/* label / ladder / word are fixed widths so every card lines up down the page */
+.bandRow {
+  display: grid;
+  grid-template-columns: 96px 1fr 84px;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0 4px;
+}
+
+.bandRowLabel {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-meta);
+  color: var(--ink3);
+  letter-spacing: 0.04em;
+}
+
+.bandLadder {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 4px;
+}
+
+.bandStep {
+  height: 7px;
+  border-radius: 3px;
+  background: rgba(17, 68, 160, 0.09);
+}
+
+.bandStepOn {
+  background: var(--brand);
+}
+
+.bandWord {
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  color: var(--ink);
+  text-align: right;
+  white-space: nowrap;
+}
+
+.bandMeaning {
+  font-size: var(--fs-micro);
+  color: var(--ink4);
+  letter-spacing: 0.02em;
+  margin: -2px 0 5px 105px;
+}
+
+.styleDesc {
+  font-size: var(--fs-body);
+  color: var(--ink3);
+  line-height: var(--lh-tight);
+  margin-bottom: 5px;
+}
+
+.styleReading {
+  font-size: var(--fs-body);
+  color: #1e293b;
+  line-height: var(--lh-tight);
+  margin-bottom: 6px;
+}
+
+.styleReading strong {
+  color: var(--ink);
+}
+
+.quote {
+  border-left: 2px solid rgba(26, 86, 219, 0.35);
+  padding: 2px 0 2px 9px;
+  margin-bottom: 5px;
+}
+
+.quoteText {
+  font-size: var(--fs-sub);
+  color: var(--ink2);
+  line-height: var(--lh-tight);
+  font-style: italic;
+}
+
+.quoteMeta {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-micro);
+  color: var(--ink4);
+  letter-spacing: 0.04em;
+  margin-top: 1px;
+}
+
+.srPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+.srItem {
+  font-size: var(--fs-sub);
+  color: var(--ink2);
+  line-height: var(--lh-tight);
+}
+
+.styleWhen {
+  margin-top: 6px;
+  padding-top: 5px;
+  border-top: 1px solid var(--line-soft);
+  font-size: var(--fs-sub);
+  color: var(--ink2);
+  line-height: var(--lh-tight);
+}
+
+.styleWhen b {
+  color: var(--ink);
+}
+
+.srItem b {
+  display: block;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  margin-bottom: 2px;
+}
+
+/* ---------- Interpretive summary ---------- */
+
+.themeBlock {
+  border-left: 2px solid var(--brand);
+  padding-left: 10px;
+  margin-bottom: 5px;
+}
+
+.themeTitle {
+  font-size: var(--fs-lead);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.28;
+  margin-bottom: 2px;
+}
+
+.themeText {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-body);
+}
+
+.threeCol {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+/* ---------- Chart cards on the visual summary page ---------- */
+
+.chartPair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.chartCard {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 9px 11px 10px;
+  display: flex;
+  flex-direction: column;
+}
+
+.chartTitle {
+  font-size: var(--fs-sub);
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.3;
+  margin-bottom: 4px;
+}
+
+.chartHolder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 0 4px;
+}
+
+.chartNote {
+  font-size: var(--fs-micro);
+  color: var(--ink3);
+  line-height: 1.45;
+  margin-top: auto;
+}
+
+.donutRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.donutLegend {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-sub);
+  color: var(--ink2);
+}
+
+.legendSwatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.subHead {
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  margin: 9px 0 5px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line-soft);
+}
+
+/* ---------- Findings ---------- */
+
+.finding {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 9px 13px 10px;
+  background: #ffffff;
+  margin-bottom: 7px;
+}
+
+.findingHead {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 6px;
+}
+
+.findingNum {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-meta);
+  font-weight: 700;
+  color: #ffffff;
+  background: var(--brand);
+  border-radius: 3px;
+  padding: 2px 6px;
+  flex-shrink: 0;
+}
+
+.findingTitle {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink);
+  line-height: 1.25;
+}
+
+.findingEvidence {
+  font-size: var(--fs-meta);
+  color: var(--ink2);
+  line-height: 1.55;
+  background: rgba(17, 68, 160, 0.045);
+  border-radius: 4px;
+  padding: 6px 9px;
+  margin-bottom: 6px;
+  font-family: "IBM Plex Mono", monospace;
+}
+
+/* key column is a fixed width on every row of every finding */
+.findingRow {
+  display: grid;
+  grid-template-columns: 86px 1fr;
+  gap: 8px;
+  font-size: var(--fs-body);
+  line-height: var(--lh-tight);
+  color: var(--ink2);
+  margin-bottom: 4px;
+}
+
+.findingKey {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  font-weight: 700;
+  padding-top: 2px;
+}
+
+.findingPrompt {
+  margin-top: 6px;
+  border-left: 2px solid #10b981;
+  padding-left: 9px;
+  font-size: var(--fs-body);
+  color: #065f46;
+  line-height: var(--lh-tight);
+  font-weight: 500;
+}
+
+/* ---------- Implications & evidence matrix tables ---------- */
+
+.matrixTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+}
+
+.matrixTable th {
+  text-align: left;
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink4);
+  font-weight: 700;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line);
+}
+
+.matrixTable td {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--line-soft);
+  color: var(--ink2);
+  line-height: var(--lh-tight);
+  vertical-align: top;
+}
+
+.matrixArea {
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+.matrixSource {
+  display: block;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-micro);
+  color: var(--ink4);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  margin-top: 2px;
+}
+
+/* ---------- Development plan ---------- */
+
+.scenarioBox {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fbfcfe;
+  padding: 11px 13px;
+  margin-top: 10px;
+}
+
+.scenarioTitle {
+  font-size: var(--fs-lead);
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 5px;
+}
+
+.scenarioText {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-body);
+  margin-bottom: 5px;
+}
+
+.scenarioText b {
+  color: var(--ink);
+}
+
+.actionList {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  counter-reset: act;
+}
+
+.actionList li {
+  display: grid;
+  grid-template-columns: 17px 1fr;
+  gap: 9px;
+  align-items: start;
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-body);
+}
+
+.actionList li::before {
+  counter-increment: act;
+  content: counter(act);
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: rgba(26, 86, 219, 0.1);
+  color: var(--brand);
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-micro);
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 1px;
+}
+
+.weekGrid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.weekCard {
+  display: grid;
+  grid-template-columns: 92px 1fr;
+  gap: 13px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 10px 13px;
+  background: #ffffff;
+}
+
+.weekLabel {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--brand);
+  letter-spacing: 0.06em;
+}
+
+.weekFocus {
+  font-size: var(--fs-sub);
+  color: var(--ink4);
+  line-height: var(--lh-tight);
+  margin-top: 3px;
+}
+
+.weekActions {
+  list-style: none;
+  margin: 0 0 6px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.weekActions li {
+  font-size: var(--fs-body);
+  color: var(--ink2);
+  line-height: var(--lh-tight);
+  padding-left: 11px;
+  position: relative;
+}
+
+.weekActions li::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 6px;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  background: var(--ink4);
+}
+
+.weekIndicator {
+  font-size: var(--fs-sub);
+  color: #047857;
+  line-height: var(--lh-tight);
+  background: rgba(16, 185, 129, 0.08);
+  border-radius: 4px;
+  padding: 5px 8px;
+}
+
+.weekIndicator b {
+  font-size: var(--fs-micro);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #059669;
+}
+
+.questionList {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.questionList li {
+  font-size: var(--fs-body);
+  color: #1e293b;
+  line-height: var(--lh-body);
+  border-left: 2px solid rgba(26, 86, 219, 0.3);
+  padding-left: 10px;
+}
+
+/* one shared vertical step, so blocks sit at the same rhythm on every page */
+.gapTop {
+  margin-top: 10px;
+}

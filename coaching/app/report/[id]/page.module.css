@@ -76,30 +76,6 @@
   color: #1e293b;
 }
 
-:global(.report-page) {
-  background-color: #ffffff !important;
-  background: #ffffff !important;
-  font-family: 'Inter', sans-serif !important;
-  color: #1e293b !important;
-}
-
-:global(.report-page) * {
-  box-sizing: border-box;
-}
-
-:global(.report-page) h1,
-:global(.report-page) h2,
-:global(.report-page) h3,
-:global(.report-page) h4,
-:global(.report-page) :global(.serif) {
-  font-family: 'Playfair Display', serif !important;
-}
-
-:global(.report-page) :global(.mono),
-:global(.report-page) code {
-  font-family: 'IBM Plex Mono', monospace !important;
-}
-
 /* COVER PAGE */
 .coverPage {
   padding: 0;

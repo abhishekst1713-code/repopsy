@@ -21,7 +21,7 @@ import {
   PHASE_GUIDES,
   PhaseGuideContent,
 } from "@/lib/coaching/content";
-import { checkTextQuality } from "@/lib/coaching/textQuality";
+import { checkTextQuality, isCopyOfReference, isDegenerateResponseSet } from "@/lib/coaching/textQuality";
 import {
   COACHING_PHASE_TIME_LIMIT_SECONDS,
   COACHING_GRACE_PERIOD_SECONDS,
@@ -548,6 +548,30 @@ export function TestClient({
     });
   };
 
+  // Per-case flag: justification is just the case's own scenario text pasted
+  // back, rather than the participant's reasoning about it. Mirrors the same
+  // isCopyOfReference check the submit API runs server-side (lib/coaching/textQuality.ts)
+  // so the Continue button doesn't look "ready" when the server would reject it.
+  const caseCopyFlags = useMemo(() => {
+    const flags: Record<number, boolean> = {};
+    for (const c of CASES) {
+      const just = casesState[c.id]?.justification || "";
+      flags[c.id] = just.trim().length > 0 && isCopyOfReference(just, c.text);
+    }
+    return flags;
+  }, [casesState]);
+
+  // All 5 case justifications, reused by both the degenerate-set check below
+  // and the submit payload.
+  const allCaseJustifications = useMemo(
+    () => CASES.map((c) => casesState[c.id]?.justification || ""),
+    [casesState]
+  );
+  const casesAreDegenerate = useMemo(
+    () => isDegenerateResponseSet(allCaseJustifications),
+    [allCaseJustifications]
+  );
+
   // Check if cases are ready for continue
   const areCasesReady = useMemo(() => {
     for (let i = 1; i <= 5; i++) {
@@ -559,8 +583,20 @@ export function TestClient({
         return false;
       }
     }
+    if (Object.values(caseCopyFlags).some(Boolean)) return false;
+    if (casesAreDegenerate) return false;
     return true;
-  }, [casesState]);
+  }, [casesState, caseCopyFlags, casesAreDegenerate]);
+
+  // All 9 learning responses, reused by the degenerate-set check below.
+  const allLearningResponses = useMemo(
+    () => (["lp", "kd", "sd"] as const).flatMap((key) => learningState[key]),
+    [learningState]
+  );
+  const learningAreDegenerate = useMemo(
+    () => isDegenerateResponseSet(allLearningResponses),
+    [allLearningResponses]
+  );
 
   // Check if learning responses are ready for submit
   const areLearningReady = useMemo(() => {
@@ -575,8 +611,9 @@ export function TestClient({
         }
       }
     }
+    if (learningAreDegenerate) return false;
     return true;
-  }, [learningState]);
+  }, [learningState, learningAreDegenerate]);
 
   // Final submit handler
   const handleSubmitAll = async () => {
@@ -597,7 +634,8 @@ export function TestClient({
 
       const data = await res.json();
       if (!res.ok) {
-        setSubmitError(data.error || "Submission failed. Please check your answers.");
+        const detail = Array.isArray(data.details) && data.details.length > 0 ? ` ${data.details.join(" ")}` : "";
+        setSubmitError((data.error || "Submission failed. Please check your answers.") + detail);
         setIsSubmitting(false);
         return;
       }
@@ -1050,11 +1088,32 @@ export function TestClient({
                             {checkTextQuality(currentJust, JUSTIFICATION_MIN_WORDS).reason}
                           </div>
                         )}
+                      {caseCopyFlags[c.id] && (
+                        <div className={styles.textQualityWarning}>
+                          This repeats the case&apos;s own scenario text — please write your own reasoning instead.
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
               );
             })}
+
+            {casesAreDegenerate && (
+              <div
+                style={{
+                  background: "#fee2e2",
+                  border: "1.5px solid #f87171",
+                  borderRadius: 10,
+                  padding: "12px 16px",
+                  color: "#991b1b",
+                  fontSize: "13px",
+                  marginTop: "16px",
+                }}
+              >
+                ⚠ The same (or near-identical) text appears in more than one case justification above — please write distinct reasoning for each case before continuing.
+              </div>
+            )}
 
             {/* Navigation CTA */}
             <div style={{ display: "flex", justifyContent: "flex-end", marginTop: "24px" }}>
@@ -1168,6 +1227,23 @@ export function TestClient({
                 </div>
               </div>
             ))}
+
+            {learningAreDegenerate && (
+              <div
+                style={{
+                  background: "#fee2e2",
+                  border: "1.5px solid #f87171",
+                  borderRadius: 10,
+                  padding: "12px 16px",
+                  color: "#991b1b",
+                  fontSize: "13px",
+                  marginTop: "4px",
+                  marginBottom: "20px",
+                }}
+              >
+                ⚠ The same (or near-identical) text appears in more than one reflection response above — please write a distinct response for each one before submitting.
+              </div>
+            )}
 
             {/* Bottom Actions */}
             <div

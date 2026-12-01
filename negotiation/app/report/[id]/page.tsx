@@ -4,14 +4,33 @@ import { TOOL_SUITE } from "@/lib/report/toolSuite";
 import { CoverWave } from "@/components/report/CoverWave";
 import { InfopaceLogo } from "@/components/ui/InfopaceLogo";
 import { ReportToolbar } from "./ReportToolbar";
-import { STYLE_NAMES, STYLE_DESCRIPTIONS, STYLE_TIPS, type NegStyle } from "@/lib/negotiation/styles";
-import { ROW_COLUMNS, COLUMN_STYLES } from "@/lib/negotiation/scoreKey";
-import { NEGOTIATION_SITUATIONS } from "@/lib/negotiation/situations";
+import { ReportMiddle } from "./ReportMiddle";
+import { buildNegotiationAnalysis } from "@/lib/negotiation/analysis";
+import type { NegStyle } from "@/lib/negotiation/styles";
 import type { NegotiationScoreResult } from "@/lib/negotiation/scoring";
 import styles from "./page.module.css";
 
 interface PageProps {
   params: Promise<{ id: string }>;
+}
+
+/** The shape ReportDocument needs from the profiles row. */
+export interface ReportProfileInput {
+  full_name: string;
+  organization?: string | null;
+  designation?: string | null;
+}
+
+/** The shape ReportDocument needs from the assessment_negotiation row. */
+export interface ReportAssessmentInput {
+  id: string;
+  completed_at?: string | null;
+  created_at?: string | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  scores?: any;
+  dominant_styles?: string[] | null;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  answers?: any;
 }
 
 export default async function ReportPage({ params }: PageProps) {
@@ -55,26 +74,45 @@ export default async function ReportPage({ params }: PageProps) {
     redirect("/dashboard");
   }
 
-  const totalPages = 9;
+  return <ReportDocument profile={profile} assessment={assessment} />;
+}
+
+/**
+ * The report itself, with no database or auth of its own, so that
+ * /report/preview can render the same document from fixture answers.
+ */
+export function ReportDocument({
+  profile,
+  assessment,
+}: {
+  profile: ReportProfileInput;
+  assessment: ReportAssessmentInput;
+}) {
+  const year = new Date().getFullYear();
+
   const scoreData = (assessment.scores || {}) as NegotiationScoreResult;
-  const scores = scoreData.scores || { B: 0, C: 0, A: 0, N: 0 };
-  const topStyles: NegStyle[] = scoreData.topStyles || (assessment.dominant_styles as NegStyle[]) || ["B"];
-  const sortedCodes: NegStyle[] = scoreData.sortedCodes || (["B", "C", "A", "N"] as NegStyle[]);
-  const label = scoreData.label || {
-    title: `Dominant style: ${STYLE_NAMES[topStyles[0]]} (${topStyles[0]})`,
-    scoreText: `${scores[topStyles[0]] || 0} of 12`,
-    fullText: "",
-    description: STYLE_DESCRIPTIONS[topStyles[0]] || "",
-  };
-  const summary = scoreData.summary;
-  const tips = scoreData.tips;
+  const storedScores = scoreData.scores;
 
-  // Answers record
-  const answersObj = (assessment.answers || {}) as Record<string, string>;
+  // The middle pages are driven by this analysis, derived from the stored
+  // answers. The stored scores are not recomputed -- they are passed in so the
+  // analysis displays exactly the totals the submit route wrote, and flags a
+  // disagreement rather than silently correcting one.
+  const analysis = buildNegotiationAnalysis(assessment.answers, {
+    scores: storedScores as Partial<Record<NegStyle, number>> | undefined,
+  });
 
-  // Style analysis rows
-  const ringCounts: [number, number, number, number] = scoreData.ringCounts || [0, 0, 0, 0];
-  const dominantStyleText = scoreData.dominantStyleText || "Dominant Negotiating Style: —";
+  // A complete answer sheet yields the seven redesigned middle pages. An
+  // incomplete one (which the submit route should never store) falls back to a
+  // single notice page, and the page numbering follows it so the three closing
+  // pages stay correctly numbered either way.
+  const middlePages = analysis ? 8 : 1;
+  // Front matter: cover, tool suite, table of contents.
+  const FRONT_PAGES = 3;
+  const firstMiddlePage = FRONT_PAGES + 1;
+  const totalPages = FRONT_PAGES + middlePages + 3;
+  const pDisclaimer = FRONT_PAGES + middlePages + 1;
+  const pAbout = pDisclaimer + 1;
+  const pThanks = pAbout + 1;
 
   const completionDate = assessment.completed_at || assessment.created_at || new Date().toISOString();
   const formattedDate = new Date(completionDate).toLocaleDateString("en-US", {
@@ -83,36 +121,30 @@ export default async function ReportPage({ params }: PageProps) {
     day: "numeric",
   });
 
-  // Table of Contents for Page 2 (9 pages total)
+  // Contents for the table of contents on page 3: every page of the report,
+  // in order. The middle rows collapse to a single notice row when the answer
+  // sheet is incomplete, so the numbering stays truthful either way.
+  const middleToc = analysis
+    ? [
+        "How you negotiate: your profile in summary",
+        "The shape of your preference",
+        "The four styles, read at your own level",
+        "How you come across, and what it is like to negotiate with you",
+        "Your responses, situation by situation",
+        "Patterns in how you negotiate",
+        "Putting it to work: preparation and language",
+        "Putting it to work: your next four weeks",
+      ]
+    : ["Report could not be generated"];
+
   const tocItems = [
-    {
-      page: 3,
-      title: "Your negotiation style: dominant style, score breakdown & style profiles",
-    },
-    {
-      page: 4,
-      title: "Summary and tips: personal summary, primary tips & developing other styles",
-    },
-    {
-      page: 5,
-      title: "Your choices: 12 negotiating situations & your chosen actions",
-    },
-    {
-      page: 6,
-      title: "Style analysis worksheet: 12-situation response matrix & column totals",
-    },
-    {
-      page: 7,
-      title: "Disclaimer, Privacy and Terms",
-    },
-    {
-      page: 8,
-      title: "About Infopace and company overview",
-    },
-    {
-      page: 9,
-      title: "Thank you and contact information",
-    },
+    { page: 1, title: "Cover & participant details" },
+    { page: 2, title: "Our Psychometric Tool Suite" },
+    { page: 3, title: "Table of Contents" },
+    ...middleToc.map((title, i) => ({ page: firstMiddlePage + i, title })),
+    { page: pDisclaimer, title: "Disclaimer, Privacy and Terms" },
+    { page: pAbout, title: "About Infopace Management" },
+    { page: pThanks, title: "Thank you and contact information" },
   ];
 
   return (
@@ -245,21 +277,6 @@ export default async function ReportPage({ params }: PageProps) {
               </div>
             </div>
 
-            {/* How to read this report box */}
-            <div className={styles.suiteTocBox}>
-              <div className={styles.suiteTocTitle}>How to read this report</div>
-              <div className={styles.suiteTocList}>
-                {tocItems.map((item) => (
-                  <div key={item.page} className={styles.suiteTocItem}>
-                    <span className={styles.suiteTocPage}>
-                      PAGE {String(item.page).padStart(2, "0")}
-                    </span>
-                    <span>{item.title}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
               <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
@@ -269,183 +286,66 @@ export default async function ReportPage({ params }: PageProps) {
           </div>
         </section>
 
-        {/* ================= PAGE 3: YOUR NEGOTIATION STYLE ================= */}
+        {/* ================= PAGE 3: TABLE OF CONTENTS ================= */}
         <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "14mm 16mm 10mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={28} width={65} />
-              <div className={styles.pageHeaderTitle}>Negotiation Style</div>
-            </div>
-
-            <div style={{ margin: "8px 0 10px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "9.5px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "3px" }}>
-                Psychometric profile · 4 styles
+          <div className={styles.suitePageInner}>
+            <div>
+              <div className={styles.pageHeader} style={{ marginBottom: "14px" }}>
+                <InfopaceLogo height={30} width={70} />
+                <div className={styles.pageHeaderTitle}>Negotiation Style</div>
               </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "3px" }}>
-                Your Negotiation Style
+
+              <div
+                className={`${styles.eyebrow} mono`}
+                style={{
+                  fontSize: "11px",
+                  letterSpacing: ".16em",
+                  textTransform: "uppercase",
+                  color: "#1a56db",
+                  fontWeight: 600,
+                  marginBottom: "4px",
+                }}
+              >
+                Contents
+              </div>
+
+              <h2
+                className={`${styles.pageHeading} serif`}
+                style={{ fontSize: "28px", fontWeight: 700, color: "#061228", marginBottom: "6px" }}
+              >
+                Table of Contents
               </h2>
-              <p style={{ fontSize: "11px", color: "#64748b", margin: 0, lineHeight: 1.45 }}>
-                Your responses across 12 negotiation situations have been scored to identify your dominant style and natural tendencies.
+
+              <p
+                style={{
+                  fontSize: "11px",
+                  color: "#334155",
+                  lineHeight: 1.55,
+                  marginBottom: "8px",
+                  textAlign: "left",
+                }}
+              >
+                A guide to the structure of your negotiation style report.
               </p>
             </div>
 
-            {/* Label + Description Card (Your result) */}
-            <div
-              style={{
-                background: "linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)",
-                border: "1.5px solid #bfdbfe",
-                borderRadius: "10px",
-                padding: "11px 16px",
-                marginBottom: "10px",
-              }}
-            >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 5 }}>
-                <span className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: ".08em" }}>
-                  Your result
-                </span>
-                <span className="mono" style={{ fontSize: "11.5px", fontWeight: 700, color: "#1d4ed8", background: "#dbeafe", padding: "2px 8px", borderRadius: 4 }}>
-                  {label.scoreText}
-                </span>
+            <div className={styles.tocTable}>
+              <div className={`${styles.tocHeaderRow} mono`}>
+                <span>Section</span>
+                <span>Page</span>
               </div>
-              <div className="serif" style={{ fontSize: "19px", fontWeight: 700, color: "#0f172a", marginBottom: 5 }}>
-                {label.title}
-              </div>
-              <p style={{ fontSize: "11.5px", color: "#334155", margin: 0, lineHeight: 1.48 }}>
-                {label.description}
-              </p>
+              {tocItems.map((item, i) => (
+                <div key={item.page} className={styles.tocRow}>
+                  <span>
+                    {String(i + 1).padStart(2, "0")} / {item.title}
+                  </span>
+                  <span className="mono">{String(item.page).padStart(2, "0")}</span>
+                </div>
+              ))}
             </div>
 
-            {/* 4 Bars (0-12 scale) */}
-            <div
-              style={{
-                background: "#ffffff",
-                border: "1px solid #e2e8f0",
-                borderRadius: "10px",
-                padding: "10px 14px",
-                marginBottom: "10px",
-              }}
-            >
-              <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 8 }}>
-                Style Score Breakdown (0–12 Scale)
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: 7 }}>
-                {sortedCodes.map((code) => {
-                  const score = scores[code] || 0;
-                  const isTop = topStyles.includes(code);
-                  const pct = Math.round((score / 12) * 100);
-
-                  return (
-                    <div key={code} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                      <div style={{ width: 180, display: "flex", alignItems: "center", gap: 6, flexShrink: 0 }}>
-                        <span className="mono" style={{ fontSize: "11px", fontWeight: 700, color: isTop ? "#1d4ed8" : "#475569" }}>
-                          {code}
-                        </span>
-                        <span style={{ fontSize: "11px", fontWeight: isTop ? 700 : 500, color: "#0f172a" }}>
-                          {STYLE_NAMES[code]}
-                        </span>
-                      </div>
-
-                      <div style={{ flex: 1, height: 9, background: "#f1f5f9", borderRadius: 5, overflow: "hidden" }}>
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${pct}%`,
-                            background: isTop ? "linear-gradient(90deg, #2563eb, #1d4ed8)" : "#94a3b8",
-                            borderRadius: 5,
-                          }}
-                        />
-                      </div>
-
-                      <div className="mono" style={{ width: 45, textAlign: "right", fontSize: "11px", fontWeight: 700, color: isTop ? "#1d4ed8" : "#475569" }}>
-                        {score} / 12
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* 4 Style Descriptions */}
-            <div style={{ marginBottom: "10px" }}>
-              <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 6 }}>
-                The Four Negotiation Styles
-              </div>
-
-              <div className={styles.stylesGrid} style={{ margin: 0, gap: 8 }}>
-                {sortedCodes.map((code, idx) => {
-                  const isTop = topStyles.includes(code);
-                  const score = scores[code] || 0;
-                  return (
-                    <div
-                      key={code}
-                      className={`${styles.styleCard} ${isTop ? styles.styleCardTop : ""}`}
-                      style={{ padding: "8px 10px" }}
-                    >
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-                        <span style={{ fontSize: "11.5px", fontWeight: 700, color: isTop ? "#1d4ed8" : "#0f172a" }}>
-                          {STYLE_NAMES[code]} ({code})
-                        </span>
-                        <span className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: isTop ? "#1d4ed8" : "#64748b" }}>
-                          Rank #{idx + 1} · {score} pts
-                        </span>
-                      </div>
-                      <p style={{ fontSize: "10.5px", color: "#475569", margin: 0, lineHeight: 1.4 }}>
-                        {STYLE_DESCRIPTIONS[code]}
-                      </p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Where each style showed up */}
-            <div className={styles.styleAppearanceSection}>
-              <div className={styles.styleAppearanceTitle}>
-                Where each style showed up
-              </div>
-              <div className={styles.styleAppearanceRows}>
-                {sortedCodes.map((code) => {
-                  const score = scores[code] || 0;
-                  const isTop = topStyles.includes(code);
-                  const sitNums = Array.from({ length: 12 }, (_, i) => i + 1).filter((sitId) => {
-                    const chosen = answersObj[String(sitId)] || answersObj[sitId];
-                    const colIdx = ROW_COLUMNS[sitId]?.indexOf(chosen as "A" | "B" | "C" | "D");
-                    return colIdx >= 0 && COLUMN_STYLES[colIdx] === code;
-                  });
-
-                  return (
-                    <div key={code} className={styles.styleAppearanceRow}>
-                      <div className={styles.styleAppearanceLeft}>
-                        <span className={styles.styleAppearanceName}>
-                          {STYLE_NAMES[code]} ({code})
-                        </span>
-                        <span className={styles.styleAppearanceScore}>
-                          {score} of 12
-                        </span>
-                      </div>
-                      <div className={styles.styleAppearanceChips}>
-                        {sitNums.length > 0 ? (
-                          sitNums.map((num) => (
-                            <span key={num} className={`${styles.sitChip} ${isTop ? styles.sitChipActive : ""}`}>
-                              Situation {num}
-                            </span>
-                          ))
-                        ) : (
-                          <span style={{ fontSize: "9.5px", color: "#94a3b8", fontStyle: "italic" }}>
-                            No choices in this style
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Footer */}
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
+              <div>©{year} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
                 PAGE 03 / {String(totalPages).padStart(2, "0")}
               </div>
@@ -453,339 +353,20 @@ export default async function ReportPage({ params }: PageProps) {
           </div>
         </section>
 
-        {/* ================= PAGE 4: SUMMARY AND TIPS ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "14mm 16mm 10mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={28} width={65} />
-              <div className={styles.pageHeaderTitle}>Negotiation Style</div>
-            </div>
+        {/* ====== PAGES 4-10: REDESIGNED MIDDLE CONTENT (ReportMiddle.tsx) ======
+            Executive summary, score analysis, four-style interpretation, the
+            twelve-choice evidence table, choice patterns, and a two-part
+            development plan. Driven entirely by the analysis built from this
+            respondent's answers. The front matter above and the three
+            closing pages below are unchanged. */}
+        {analysis ? (
+          <ReportMiddle a={analysis} start={firstMiddlePage} totalPages={totalPages} year={year} />
+        ) : (
+          <IncompleteMiddle num={firstMiddlePage} totalPages={totalPages} year={year} />
+        )}
 
-            <div style={{ margin: "10px 0 10px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "9.5px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "3px" }}>
-                Personalised feedback · Actionable guidance
-              </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "3px" }}>
-                Summary &amp; Practical Tips
-              </h2>
-              <p style={{ fontSize: "11px", color: "#64748b", margin: 0, lineHeight: 1.45 }}>
-                Key takeaways based on your dominant negotiation style and situational choices.
-              </p>
-            </div>
 
-            {/* Summary Card */}
-            <div
-              style={{
-                background: "#ffffff",
-                border: "1.5px solid #e2e8f0",
-                borderRadius: "10px",
-                padding: "14px 18px",
-                marginBottom: "12px",
-              }}
-            >
-              <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
-                SUMMARY OF YOUR NEGOTIATION STYLE
-              </div>
-
-              {summary ? (
-                <div style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.55 }}>
-                  <p style={{ margin: "0 0 6px" }}>
-                    You are primarily:{" "}
-                    <strong style={{ color: "#0f172a" }}>
-                      {summary.primaryCode} — {summary.primaryAdjective} negotiator
-                    </strong>
-                    {summary.secondaryLine && (
-                      <>
-                        {" "}
-                        with a strong{" "}
-                        <strong style={{ color: "#0f172a" }}>
-                          {summary.secondaryCode} — {summary.secondaryAdjective} tendency
-                        </strong>
-                        .
-                      </>
-                    )}
-                  </p>
-                  <p style={{ margin: "0 0 6px" }}>{summary.meaningLine}</p>
-                  {summary.lowSentence && (
-                    <p style={{ margin: 0, color: "#64748b" }}>{summary.lowSentence}</p>
-                  )}
-                </div>
-              ) : (
-                <p style={{ fontSize: "11.5px", color: "#64748b", margin: 0 }}>{label.description}</p>
-              )}
-            </div>
-
-            {/* Tips Card */}
-            <div
-              style={{
-                background: "#ffffff",
-                border: "1.5px solid #e2e8f0",
-                borderRadius: "10px",
-                padding: "14px 18px",
-                marginBottom: "12px",
-              }}
-            >
-              <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: ".08em", marginBottom: 6 }}>
-                PRACTICAL TIPS TO USE YOUR STYLE BETTER
-              </div>
-              <p style={{ fontSize: "11px", color: "#64748b", margin: "0 0 8px" }}>
-                Based on your primary style ({topStyles[0]}), try these in your next negotiation:
-              </p>
-
-              {tips && tips.items?.length > 0 && (
-                <ul style={{ margin: "0 0 8px", paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6 }}>
-                  {tips.items.map((tip, idx) => (
-                    <li key={idx} style={{ fontSize: "11px", color: "#334155", lineHeight: 1.45 }}>
-                      {tip}
-                    </li>
-                  ))}
-                </ul>
-              )}
-
-              {tips?.bonusLine && (
-                <div
-                  style={{
-                    background: "#eff6ff",
-                    border: "1px solid #bfdbfe",
-                    borderRadius: 6,
-                    padding: "8px 12px",
-                    fontSize: "11px",
-                    color: "#1e40af",
-                    lineHeight: 1.4,
-                  }}
-                >
-                  <strong>Bonus:</strong> {tips.bonusLine}
-                </div>
-              )}
-            </div>
-
-            {/* Developing your other styles */}
-            <div className={styles.otherStylesSection}>
-              <div className={styles.otherStylesTitle}>
-                DEVELOPING YOUR OTHER STYLES
-              </div>
-              <div className={styles.otherStylesGrid}>
-                {(["B", "C", "A", "N"] as NegStyle[])
-                  .filter((code) => code !== topStyles[0])
-                  .map((code) => {
-                    const otherTips = STYLE_TIPS[code] || [];
-                    return (
-                      <div key={code} className={styles.otherStyleCard}>
-                        <div className={styles.otherStyleCardHeader}>
-                          {STYLE_NAMES[code]} ({code})
-                        </div>
-                        <ul className={styles.otherStyleTipsList}>
-                          {otherTips.map((tip, idx) => (
-                            <li key={idx} className={styles.otherStyleTipItem}>
-                              {tip}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
-                    );
-                  })}
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 04 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 5: YOUR CHOICES ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "14mm 16mm 10mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={28} width={65} />
-              <div className={styles.pageHeaderTitle}>Negotiation Style</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "9.5px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "3px" }}>
-                Situational analysis · All 12 responses
-              </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "3px" }}>
-                Your Choices Across 12 Situations
-              </h2>
-              <p style={{ fontSize: "11px", color: "#64748b", margin: 0, lineHeight: 1.45 }}>
-                A complete record of the 12 negotiating scenarios and the exact action you selected for each.
-              </p>
-            </div>
-
-            {/* Full 12-Situation Choices Table */}
-            <table className={styles.allChoicesTable}>
-              <thead>
-                <tr>
-                  <th style={{ width: "11%" }}>Situation</th>
-                  <th style={{ width: "44%" }}>Scenario Description</th>
-                  <th style={{ width: "45%" }}>Your Chosen Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {NEGOTIATION_SITUATIONS.map((sit) => {
-                  const chosenLetter = (answersObj[String(sit.id)] || answersObj[sit.id]) as "A" | "B" | "C" | "D" | undefined;
-                  const chosenOptionText = chosenLetter && sit.options[chosenLetter] ? sit.options[chosenLetter] : "—";
-
-                  return (
-                    <tr key={sit.id}>
-                      <td className={styles.allChoicesSitCol}>
-                        Situation {sit.id}
-                      </td>
-                      <td className={styles.allChoicesTextCol}>
-                        {sit.text}
-                      </td>
-                      <td className={styles.allChoicesChosenCol}>
-                        {chosenLetter ? (
-                          <>
-                            <span className={styles.chosenPill}>Option {chosenLetter}</span>
-                            <span>{chosenOptionText}</span>
-                          </>
-                        ) : (
-                          <span style={{ color: "#94a3b8" }}>No response recorded</span>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-
-            {/* Footer */}
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 05 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 6: STYLE ANALYSIS WORKSHEET ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner} style={{ padding: "14mm 16mm 10mm", display: "flex", flexDirection: "column", height: "100%" }}>
-            {/* Header */}
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={28} width={65} />
-              <div className={styles.pageHeaderTitle}>Negotiation Style</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div className={`${styles.eyebrow} mono`} style={{ fontSize: "9.5px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "3px" }}>
-                DOOR Worksheet · Answer Key Analysis
-              </div>
-              <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "3px" }}>
-                Style Analysis Worksheet
-              </h2>
-              <p style={{ fontSize: "11px", color: "#64748b", margin: 0, lineHeight: 1.45 }}>
-                Each situation choice maps directly to a style column. Circled entries show the options you selected.
-              </p>
-            </div>
-
-            {/* Original Worksheet Table */}
-            <table className={styles.worksheetTable}>
-              <thead>
-                <tr>
-                  <th rowSpan={2} style={{ width: "24%", verticalAlign: "middle" }}>
-                    Situation No
-                  </th>
-                  <th colSpan={4}>Column Number</th>
-                </tr>
-                <tr>
-                  <th style={{ width: "19%" }}>1 (Balanced)</th>
-                  <th style={{ width: "19%" }}>2 (Comforting)</th>
-                  <th style={{ width: "19%" }}>3 (Assertive)</th>
-                  <th style={{ width: "19%" }}>4 (Negotiator)</th>
-                </tr>
-              </thead>
-              <tbody>
-                {Array.from({ length: 12 }, (_, i) => {
-                  const sitId = i + 1;
-                  const rowLetters = ROW_COLUMNS[sitId];
-                  const chosenLetter = answersObj[String(sitId)] || answersObj[sitId];
-
-                  return (
-                    <tr key={sitId}>
-                      <td style={{ fontWeight: 600, color: "#1e293b", textAlign: "left", paddingLeft: "14px" }}>
-                        Situation {sitId}
-                      </td>
-                      {rowLetters.map((letter, colIdx) => {
-                        const isChosen = letter === chosenLetter;
-                        return (
-                          <td key={colIdx}>
-                            {isChosen ? (
-                              <span className={styles.circledLetter}>{letter}</span>
-                            ) : (
-                              letter
-                            )}
-                          </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-              <tfoot>
-                <tr className={styles.worksheetFooterRow}>
-                  <th style={{ textAlign: "left", paddingLeft: "14px" }}>No. of rings in each column</th>
-                  <th>{ringCounts[0]}</th>
-                  <th>{ringCounts[1]}</th>
-                  <th>{ringCounts[2]}</th>
-                  <th>{ringCounts[3]}</th>
-                </tr>
-                <tr className={styles.worksheetFooterRow}>
-                  <th style={{ textAlign: "left", paddingLeft: "14px" }}>Negotiating Style</th>
-                  <th>Balanced (B)</th>
-                  <th>Comforting (C)</th>
-                  <th>Assertive (A)</th>
-                  <th>Negotiator (N)</th>
-                </tr>
-              </tfoot>
-            </table>
-
-            {/* Dominant Negotiating Style Banner */}
-            <div className={styles.dominantFooterText}>
-              {dominantStyleText}
-            </div>
-
-            {/* Explanatory notes to balance page height */}
-            <div
-              style={{
-                background: "#f8fafc",
-                border: "1px solid #e2e8f0",
-                borderRadius: "8px",
-                padding: "10px 14px",
-                marginTop: "10px",
-              }}
-            >
-              <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".06em", marginBottom: 4 }}>
-                Understanding the Column Mapping
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "6px 16px", fontSize: "10px", color: "#475569", lineHeight: 1.4 }}>
-                <div><strong>Column 1 — Balanced (B):</strong> Seeks steady equilibrium, fairness, and mutual compromise.</div>
-                <div><strong>Column 2 — Comforting (C):</strong> Preserves rapport, empathy, and positive stakeholder relationships.</div>
-                <div><strong>Column 3 — Assertive (A):</strong> Directly defends company interests, bottom lines, and strategic targets.</div>
-                <div><strong>Column 4 — Negotiator (N):</strong> Explores creative trade-offs, structured concessions, and shared upside.</div>
-              </div>
-            </div>
-
-            {/* Footer */}
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 06 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 7: DISCLAIMER, PRIVACY & TERMS ================= */}
+        {/* ================= PAGE 10: DISCLAIMER, PRIVACY & TERMS (protected) ================= */}
         <section className={`report-page ${styles.page}`}>
           <div className={styles.pageInner} style={{ padding: "16mm 16mm 12mm", display: "flex", flexDirection: "column", height: "100%" }}>
             <div className={styles.pageHeader}>
@@ -861,13 +442,13 @@ export default async function ReportPage({ params }: PageProps) {
             <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
               <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 07 / {String(totalPages).padStart(2, "0")}
+                PAGE {String(pDisclaimer).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
               </div>
             </div>
           </div>
         </section>
 
-        {/* ================= PAGE 8: ABOUT INFOPACE ================= */}
+        {/* ================= PAGE 11: ABOUT INFOPACE (protected) ================= */}
         <section className={`report-page ${styles.page}`}>
           <div className={styles.aboutTopContent}>
             <div style={{ marginBottom: "12px" }}>
@@ -983,12 +564,12 @@ export default async function ReportPage({ params }: PageProps) {
           <div className={styles.aboutPageFooter}>
             <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
             <div className={`${styles.pageFooterNum} mono`}>
-              PAGE 08 / {String(totalPages).padStart(2, "0")}
+              PAGE {String(pAbout).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
             </div>
           </div>
         </section>
 
-        {/* ================= PAGE 9: THANK YOU ================= */}
+        {/* ================= PAGE 12: THANK YOU (protected) ================= */}
         <section
           className={`report-page ${styles.page}`}
           style={{ display: "flex", flexDirection: "column", padding: 0, backgroundColor: "#ffffff" }}
@@ -1102,12 +683,55 @@ export default async function ReportPage({ params }: PageProps) {
             >
               <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
               <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 09 / 09
+                PAGE {String(pThanks).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
               </div>
             </div>
           </div>
         </section>
       </div>
     </div>
+  );
+}
+
+/**
+ * Defensive fallback for a stored attempt whose answer sheet is not complete.
+ * The submit route rejects those, so this should never render; it exists so a
+ * damaged row shows an honest notice rather than pages of empty charts.
+ */
+function IncompleteMiddle({ num, totalPages, year }: { num: number; totalPages: number; year: number }) {
+  return (
+    <section className={`report-page ${styles.page}`}>
+      <div
+        className={styles.pageInner}
+        style={{ padding: "14mm 16mm 10mm", display: "flex", flexDirection: "column", height: "100%" }}
+      >
+        <div className={styles.pageHeader}>
+          <InfopaceLogo height={28} width={65} />
+          <div className={styles.pageHeaderTitle}>Negotiation Style</div>
+        </div>
+
+        <div style={{ margin: "auto 0", maxWidth: "120mm" }}>
+          <h2 className="serif" style={{ fontSize: "24px", fontWeight: 700, color: "#0f172a", marginBottom: "8px" }}>
+            This report could not be generated
+          </h2>
+          <p style={{ fontSize: "12px", color: "#475569", lineHeight: 1.6 }}>
+            The analysis in this report is built from all twelve of your recorded responses. This
+            attempt does not have a complete, valid set of twelve, so the scores and the findings
+            that depend on them have been left out rather than estimated.
+          </p>
+          <p style={{ fontSize: "12px", color: "#475569", lineHeight: 1.6 }}>
+            Please contact Infopace at info@infopaceindia.com, quoting the date of your attempt, and
+            we will restore or re-run it.
+          </p>
+        </div>
+
+        <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
+          <div>©{year} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
+          <div className={`${styles.pageFooterNum} mono`}>
+            PAGE {String(num).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
+          </div>
+        </div>
+      </div>
+    </section>
   );
 }

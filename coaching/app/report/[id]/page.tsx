@@ -1,757 +1,53 @@
-import type { CSSProperties } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { notFound, redirect } from "next/navigation";
-import { TOOL_SUITE } from "@/lib/report/toolSuite";
-import { CoverWave } from "@/components/report/CoverWave";
+
 import { InfopaceLogo } from "@/components/ui/InfopaceLogo";
-import { ReportToolbar } from "./ReportToolbar";
 import { PaceChartSvg } from "@/components/coaching/PaceChartSvg";
-import { BOARD_POSITIONS, CASES, LEARNING_SECTIONS, CaseChoice } from "@/lib/coaching/content";
+import { DimensionRadarChart } from "@/components/coaching/DimensionRadarChart";
+import { BoardProgressSvg } from "@/components/coaching/BoardProgressSvg";
+import { ReportPaginator, ReportItem } from "@/components/report/paginator/ReportPaginator";
+
+import { CASES, LEARNING_SECTIONS, CaseChoice } from "@/lib/coaching/content";
 import { CoachingScoreResult } from "@/lib/coaching/scoring";
 import {
   computePaceMetrics,
   computeGuidanceResponse,
   computeJudgmentProfile,
   computeDimensionScores,
-  computeArchetype,
-  caseCommentary,
-  JUDGMENT_TENDENCY_NARRATIVE,
-  PhasePaceMetrics,
-  GuidanceResponseResult,
-  GuidanceProfile,
-  JudgmentProfile,
   DimensionScore,
 } from "@/lib/coaching/insights";
-import { seedFromId, pickVariant, detectTheme } from "@/lib/coaching/narrativeEngine";
-import { wordCount } from "@/lib/coaching/textQuality";
-import { DisclaimerPage } from "@/components/report/closing/DisclaimerPage";
-import { AboutInfopacePage } from "@/components/report/closing/AboutInfopacePage";
-import { ThankYouPage } from "@/components/report/closing/ThankYouPage";
-import styles from "./page.module.css";
+import { seedFromId } from "@/lib/coaching/narrativeEngine";
+import { wordCount, isCopyOfReference, isDegenerateResponseSet } from "@/lib/coaching/textQuality";
+import { evaluateCase, CaseEvaluation } from "@/lib/coaching/caseEvaluation";
+import { evaluateReflectionSection, ReflectionSectionEvaluation, SectionKey } from "@/lib/coaching/reflectionEvaluation";
+import { buildReportModel, CaseItem, LearningItem, Fact } from "@/lib/coaching/reportModel";
+
+import { ReportToolbar } from "./ReportToolbar";
+import { ReportToc, TocEntry } from "./ReportToc";
+import { ClosingPage } from "./ClosingPage";
+import { SuitePage } from "./SuitePage";
+import styles from "./report.module.css";
+
+const TOOL_NAME = "Coaching: Telling vs Coaching";
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-interface CaseItem {
-  id: number;
-  name: string;
-  text: string;
-  choice: CaseChoice;
-  label: string;
-  justification: string;
+export interface ReportProfileInput {
+  full_name: string;
+  organization?: string | null;
+  designation?: string | null;
 }
 
-interface LearningItem {
-  key: "lp" | "kd" | "sd";
-  step: string | null;
-  prompt: string | null;
-  title: string;
-  responses: string[];
-}
-
-type FlowItem =
-  | { type: "judgment-summary"; height: number }
-  | { type: "judgment-case-card"; item: CaseItem; commentary: string; height: number }
-  | { type: "learning-header"; height: number }
-  | { type: "learning-section"; item: LearningItem; height: number };
-
-// Helper to render an SVG number board for the report
-// Stacking order: next on top, unfound (lower above higher), found at bottom
-function ReportBoardSvg({
-  title = "The board (same in both phases)",
-  foundCount,
-  pathColor = "#0D2B52",
-  width = 686,
-  height = 386,
-  label,
-  labelColor,
-  marginBottom = "10px",
-}: {
-  title?: string;
-  foundCount: number;
-  pathColor?: string;
-  width?: number;
-  height?: number;
-  label?: string;
-  labelColor?: string;
-  marginBottom?: string;
-}) {
-  // Stacking order: next on top (1000), unfound lower numbers above higher ones (500 + (60 - num)), found at bottom (100 + (60 - num))
-  const getReportNumberZIndex = (num: number, found: number): number => {
-    const nextNum = found < 60 ? found + 1 : -1;
-    if (num === nextNum) return 1000;
-    if (num > found) return 500 + (60 - num);
-    return 100 + (60 - num);
-  };
-
-  // Build dashed path connecting found numbers 1..foundCount
-  let pathD = "";
-  for (let num = 1; num <= foundCount; num++) {
-    const pos = BOARD_POSITIONS[num - 1];
-    if (!pos) continue;
-    const px = (pos[0] / 100) * width;
-    const py = (pos[1] / 100) * height;
-    if (num === 1) {
-      pathD += `M ${px.toFixed(1)} ${py.toFixed(1)}`;
-    } else {
-      pathD += ` L ${px.toFixed(1)} ${py.toFixed(1)}`;
-    }
-  }
-
-  // Sort numbers 1..60 by z-index ascending so higher z-index is rendered later (on top in SVG)
-  const numbers = Array.from({ length: 60 }, (_, i) => i + 1).sort(
-    (a, b) => getReportNumberZIndex(a, foundCount) - getReportNumberZIndex(b, foundCount)
-  );
-
-  return (
-    <div style={{ width: "100%", marginBottom }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "baseline",
-          marginBottom: "5px",
-        }}
-      >
-        <div
-          style={{
-            fontSize: "12px",
-            fontWeight: 700,
-            color: "#0f172a",
-          }}
-        >
-          {title}
-        </div>
-        {label && (
-          <div
-            className="mono"
-            style={{
-              fontSize: "10.5px",
-              fontWeight: 600,
-              color: labelColor || "#64748b",
-            }}
-          >
-            {label}
-          </div>
-        )}
-      </div>
-
-      <svg
-        width={width}
-        height={height}
-        viewBox={`0 0 ${width} ${height}`}
-        style={{
-          display: "block",
-          width: "100%",
-          height: "auto",
-          maxHeight: `${height}px`,
-          background: "#fafafa",
-          border: "1.5px solid #cbd5e1",
-          borderRadius: "10px",
-          overflow: "hidden",
-        }}
-      >
-        {/* Dashed path connecting found numbers */}
-        {foundCount >= 2 && (
-          <path
-            d={pathD}
-            fill="none"
-            stroke={pathColor}
-            strokeWidth="2"
-            strokeDasharray="6,4"
-          />
-        )}
-
-        {/* 60 numbers rendered in stacking order */}
-        {numbers.map((num) => {
-          const pos = BOARD_POSITIONS[num - 1];
-          if (!pos) return null;
-          const cx = (pos[0] / 100) * width;
-          const cy = (pos[1] / 100) * height;
-          const isFound = num <= foundCount;
-          const isNext = num === foundCount + 1 && foundCount < 60;
-
-          return (
-            <g key={num} transform={`translate(${cx}, ${cy})`}>
-              <circle
-                r="11"
-                fill={isFound ? "#0D2B52" : "#ffffff"}
-                stroke={isFound ? "#0D2B52" : isNext ? pathColor : "rgba(0,0,0,0.2)"}
-                strokeWidth={isNext ? "2" : "1"}
-              />
-              <text
-                y="3.5"
-                textAnchor="middle"
-                fill={isFound ? "#ffffff" : "#1e293b"}
-                fontSize={num < 10 ? "10px" : "9.5px"}
-                fontFamily="Inter, -apple-system, sans-serif"
-                fontWeight="600"
-              >
-                {num}
-              </text>
-            </g>
-          );
-        })}
-      </svg>
-    </div>
-  );
-}
-
-// ============================================================
-// Interpretive copy helpers — every sentence below is derived from this
-// attempt's own captured numbers (phase times, pace data, choices, word
-// counts). No population benchmarks or external norms are referenced.
-// ============================================================
-
-// Phase 1 / Phase 2 deep-dive narrative — shared builder, bucketed by trend,
-// with 3 genuinely different paragraph variants per bucket so the same
-// person always sees the same phrasing (deterministic on seed) but people in
-// the same bucket don't all read the same sentence. Each variant weaves the
-// trend together with firstFindLatencyMs ("orientation time").
-function consistencyLabel(pace: PhasePaceMetrics): string {
-  if (pace.consistencyRatio === null) return "not enough pace data to call its consistency either way";
-  if (pace.consistencyRatio < 0.4) return "a fairly steady pace";
-  if (pace.consistencyRatio < 0.8) return "a moderately uneven pace";
-  return "a quite uneven pace";
-}
-
-const TREND_VARIANTS: Record<
-  "accelerating" | "decelerating" | "steady",
-  (phaseLabel: string, latencySecs: string) => string[]
-> = {
-  accelerating: (phaseLabel, latencySecs) => [
-    `You took about ${latencySecs}s to find the first number, then your pace picked up from there — the back half of this ${phaseLabel} run was noticeably faster than the front half. That shape usually means you spent the opening stretch building a search strategy rather than starting with one ready-made.`,
-    `Your ${phaseLabel} run got faster as it went, after an opening orientation of roughly ${latencySecs}s. Rather than reading this as "slow start", it's closer to: you tested an approach early, then committed once it was working.`,
-    `The clearest pattern in your ${phaseLabel} data is a late surge — you were meaningfully quicker per number in the second half than the first, after ${latencySecs}s getting oriented. That's consistent with someone who improves through doing, not through up-front planning.`,
-  ],
-  decelerating: (phaseLabel, latencySecs) => [
-    `You took about ${latencySecs}s to get oriented, then your pace eased off from there — the back half of this ${phaseLabel} run ran slower than the front half. That shape is common when either fatigue sets in or the remaining numbers were simply harder to spot.`,
-    `After an opening orientation of roughly ${latencySecs}s, your ${phaseLabel} pace cooled in the second half. That's not unusual on a visual search task like this — it can mean the easy-to-spot numbers went early and what was left took more scanning.`,
-    `The clearest pattern in your ${phaseLabel} data is a slowdown — you were quicker per number in the first half than the second, after ${latencySecs}s getting oriented. Worth reading as fatigue or a tougher remaining search rather than a dip in effort.`,
-  ],
-  steady: (phaseLabel, latencySecs) => [
-    `You took about ${latencySecs}s to find the first number, and from there your ${phaseLabel} pace barely moved — no big surge, no real slowdown, just a steady, repeatable rhythm end to end. That's actually the less common shape; most attempts speed up or fade somewhere in the middle.`,
-    `After ${latencySecs}s getting oriented, your ${phaseLabel} pace held level for the rest of the run. Where many attempts show a clear speeding-up or slowing-down pattern, yours didn't — a sign of a consistent working method rather than one that depends on warming up or running out of steam.`,
-    `Your ${phaseLabel} run is notable mainly for what it doesn't show: no acceleration, no fatigue-driven slowdown — just an even pace from about ${latencySecs}s in to the end. That kind of flatness is harder to produce than it sounds.`,
-  ],
-};
-
-function buildPhaseNarrative(phaseLabel: string, pace: PhasePaceMetrics, seed: number, salt: number): string {
-  if (pace.trend === "insufficient-data") {
-    return `Not enough pace data was recorded in ${phaseLabel} to characterize a trend.`;
-  }
-  const latencySecs = pace.firstFindLatencyMs !== null ? (pace.firstFindLatencyMs / 1000).toFixed(1) : "an unrecorded time";
-  const variants = TREND_VARIANTS[pace.trend](phaseLabel, latencySecs);
-  return pickVariant(variants, seed, salt);
-}
-
-// Rule 4 cross-reference for the Phase 2 page: explicitly names Phase 1's own
-// trend/consistency and contrasts this attempt against it.
-function phaseContrastClause(p1Pace: PhasePaceMetrics, p2Pace: PhasePaceMetrics): string {
-  const p1Label = consistencyLabel(p1Pace);
-  const sameShape = p2Pace.trend === p1Pace.trend;
-  const shapeClause = sameShape ? "a similar shape" : "a different shape";
-  const meaning = sameShape
-    ? "which suggests this pacing pattern is more about how you work than about whether guidance was present"
-    : "which suggests the guidance in Phase 2 changed not just your speed but the shape of how you got there";
-  return `Compared with Phase 1 (${p1Pace.trend}, ${p1Label}), this attempt was ${shapeClause} — ${meaning}.`;
-}
-
-const SLII_MAP: Record<GuidanceProfile, string> = {
-  "guidance-accelerated":
-    "In Situational Leadership II terms, this attempt aligns more with a directing-to-coaching style being genuinely useful to you right now than with pure delegation.",
-  "high-independence":
-    "In Situational Leadership II terms, this attempt aligns more with a supporting-to-delegating style than with close direction.",
-  "independent-preferring":
-    "In Situational Leadership II terms, this attempt may align with a delegating style being a better fit than directive guidance, at least for tasks like this one.",
-  incomplete:
-    "Because one or both phases weren't completed, this attempt doesn't give enough signal to map onto a Situational Leadership II style with any confidence.",
-};
-
-// Executive Summary verdict (salt=1): 3 structurally different ways to weave
-// the guidance-response numbers and the judgment-pattern numbers into one
-// paragraph — different opening, different connective tissue, not the same
-// skeleton with numbers swapped in.
-function guidanceClauseForVerdict(scoreData: CoachingScoreResult, guidance: GuidanceResponseResult, band: number): string {
-  if (guidance.profile === "incomplete") {
-    return "one or both timed phases weren't completed, so a clear guidance-response pattern can't be established";
-  }
-  const diff = Math.abs(scoreData.diffSecs);
-  const pct = Math.abs(guidance.speedImprovementPct ?? 0);
-  if (guidance.profile === "guidance-accelerated") {
-    return `Phase 2 came in ${diff} second${diff === 1 ? "" : "s"} faster than Phase 1 (a ${pct}% gap, outside this exercise's own ${band}-second threshold)`;
-  }
-  if (guidance.profile === "independent-preferring") {
-    return `Phase 1 was actually ${diff} second${diff === 1 ? "" : "s"} faster than Phase 2 (a ${pct}% gap, outside this exercise's own ${band}-second threshold) — an unusual reversal`;
-  }
-  return `Phase 1 and Phase 2 finished within ${band} seconds of each other (a ${pct}% gap) — inside this exercise's own threshold for a meaningful difference`;
-}
-
-function judgmentClauseForVerdict(judgment: JudgmentProfile): string {
-  if (judgment.tendency === "coaching-leaning") {
-    return `you chose Coaching ${judgment.nCoach} of 5 times across the case studies, a clear lean toward developmental responses`;
-  }
-  if (judgment.tendency === "counseling-leaning") {
-    return `you chose Counseling ${judgment.nCounsel} of 5 times across the case studies, a clear lean toward direct, corrective responses`;
-  }
-  if (judgment.tendency === "integrative") {
-    return `you chose Both ${judgment.nBoth} times across the case studies, showing comfort holding developmental and corrective responses together`;
-  }
-  return `your case-study choices split fairly evenly — Coaching ${judgment.nCoach}, Counseling ${judgment.nCounsel}, Both ${judgment.nBoth} — without one default standing out`;
-}
-
-function buildVerdict(
-  scoreData: CoachingScoreResult,
-  guidance: GuidanceResponseResult,
-  judgment: JudgmentProfile,
-  band: number,
-  seed: number
-): string {
-  const g = guidanceClauseForVerdict(scoreData, guidance, band);
-  const j = judgmentClauseForVerdict(judgment);
-  const variants = [
-    `${g.charAt(0).toUpperCase()}${g.slice(1)}. On the people-judgment side, ${j}. Read together, this attempt says as much about how you move through a task as it does about how you read a room.`,
-    `Start with the case studies: ${j}. Now put that next to the number exercise, where ${g}. The two halves of this attempt are telling a consistent story about where you lean by default.`,
-    `Two signals from this attempt stand out side by side: a number-exercise result where ${g}, and a case-study pattern where ${j}. Neither one alone would tell you much — together, they sketch a working style.`,
-  ];
-  return pickVariant(variants, seed, 1);
-}
-
-// Your Guidance Response Profile (salt=4): bucketed by profile, split further
-// by magnitude for guidance-accelerated. 3 real paragraph variants per
-// bucket, each weaving speedImprovementPct together with a consistency
-// clause (pace steadiness) rather than one metric per sentence.
-function consistencyClauseFor(guidance: GuidanceResponseResult): string {
-  if (guidance.consistencyDeltaPct === null) {
-    return "There wasn't enough pace data to say whether your rhythm also got steadier, but the speed difference alone is the headline here.";
-  }
-  if (guidance.consistencyDeltaPct > 15) {
-    return "Your rhythm changed just as much as your speed: the stop-start pattern from Phase 1 gave way to something close to a steady clip once the next number was shown to you.";
-  }
-  return "Interestingly, your rhythm stayed about as variable in Phase 2 as it was in Phase 1 — the guidance bought you speed, not necessarily a steadier process.";
-}
-
-type GuidanceBucket = "accel-large" | "accel-moderate" | "high-independence" | "independent-preferring" | "incomplete";
-
-function guidanceBucketOf(guidance: GuidanceResponseResult): GuidanceBucket {
-  if (guidance.profile === "incomplete") return "incomplete";
-  if (guidance.profile === "high-independence") return "high-independence";
-  if (guidance.profile === "independent-preferring") return "independent-preferring";
-  const pct = guidance.speedImprovementPct ?? 0;
-  return pct >= 40 ? "accel-large" : "accel-moderate";
-}
-
-const GUIDANCE_VARIANTS: Record<Exclude<GuidanceBucket, "incomplete">, (pct: number, cc: string) => string[]> = {
-  "accel-large": (pct, cc) => [
-    `You weren't a little faster with guidance — ${pct}% faster, well past the margin this exercise treats as meaningful. ${cc} On a task like this, that combination points toward a working style that converts clear direction into real speed, not a weakness, just a signal about where you do your best work.`,
-    `The gap between your two attempts wasn't subtle: guidance cut your time by ${pct}%. ${cc} In Situational Leadership II terms, this profile tends to respond best to a Coaching-style approach — direction paired with explanation, rather than being left to find your own way.`,
-    `${pct}% is a large enough gap that it's worth taking seriously rather than writing off as a lucky run. ${cc} What this usually means in practice: strong execution capability that's partly gated behind knowing the next step, rather than having to discover it yourself.`,
-  ],
-  "accel-moderate": (pct, cc) => [
-    `Guidance made a real difference, not a dramatic one — you were ${pct}% faster in Phase 2, just over the margin this exercise treats as meaningful. ${cc} That's consistent with someone who benefits from direction without being fully dependent on it.`,
-    `Phase 2 came in ${pct}% quicker than Phase 1 — a noticeable gap, if not a huge one. ${cc} In Situational Leadership II terms, this sits closer to a Coaching style being useful than a Directing one being essential.`,
-    `A ${pct}% speed gain from guidance is real, even if it's not the biggest swing this report can show. ${cc} It suggests clear direction helps you move faster without being the only thing standing between you and a good pace.`,
-  ],
-  "high-independence": (pct, cc) => [
-    `Phase 1 and Phase 2 landed within the exercise's own band for "no meaningful difference" — a gap of only ${pct}%. That's notable on its own: the guidance in Phase 2 didn't unlock much extra speed, because you were already operating near your own ceiling without it. ${cc}`,
-    `The headline here isn't a big number — it's the absence of one. A ${pct}% difference sits inside the range this exercise treats as noise, which means the guided cue added little you weren't already doing for yourself. ${cc}`,
-    `You moved almost as fast without help as with it (${pct}% difference, within this exercise's own "no real difference" band). In Situational Leadership II terms, that aligns more with a Delegating or Supporting profile for this kind of task than a Directing one. ${cc}`,
-  ],
-  "independent-preferring": (pct) => [
-    `Unusually, Phase 1 came in faster than Phase 2 by ${pct}% — outside the exercise's own band for a real difference. Worth treating as a prompt for reflection rather than a fixed trait: it can mean the visual guidance competed with an already-working personal strategy on the second run, or that fatigue or distraction crept in by then.`,
-    `Here's the pattern reversed from what guidance is supposed to do: you were ${pct}% faster working it out yourself. That doesn't mean guidance hurts you in general — it's one data point — but it's worth asking yourself, next time someone offers direction mid-task, whether it actually matched how you were already solving the problem.`,
-    `A ${pct}% edge for the unguided attempt is large enough to be a real signal, not noise. One explanation worth considering honestly: the external cue arrived after you'd already built your own rhythm in Phase 1, and switching tracks cost you more than it saved.`,
-  ],
-};
-
-function buildGuidanceNarrative(guidance: GuidanceResponseResult, seed: number): string {
-  const bucket = guidanceBucketOf(guidance);
-  if (bucket === "incomplete") {
-    return "One or both timed phases weren't completed, so a guidance-response pattern can't be computed from this attempt.";
-  }
-  const pct = Math.abs(guidance.speedImprovementPct ?? 0);
-  const cc = consistencyClauseFor(guidance);
-  const variants = GUIDANCE_VARIANTS[bucket](pct, cc);
-  return pickVariant(variants, seed, 4);
-}
-
-// Do's and Don'ts (salt=8 Do / salt=18 Don't): branches on the PAIR of
-// strongest + weakest dimension, not either alone. Each of the 5 possible
-// "this dimension is the strength" banks and 5 "this dimension is the
-// weakness" banks explicitly names BOTH dimensions' labels and scores, so
-// the sentence is pair-aware without needing all 20 ordered pairs spelled
-// out verbatim — and still varies across two people who land on the exact
-// same pair, since the variant pick is salted by their own seed.
-interface PairCtx {
-  strongLabel: string;
-  strongScore: number;
-  weakLabel: string;
-  weakScore: number;
-}
-
-const DO_VARIANTS: Record<DimensionScore["key"], (ctx: PairCtx) => string[]> = {
-  "independent-execution": (ctx) => [
-    `Your strength here is ${ctx.strongLabel} (${ctx.strongScore}/100) — trust your own first pass on unfamiliar tasks rather than waiting for direction, especially since ${ctx.weakLabel} is currently your growth edge at ${ctx.weakScore}/100 and won't be solved by more guidance alone.`,
-    `At ${ctx.strongScore}/100, ${ctx.strongLabel} means you don't need much runway to get moving solo — lean on that, and treat the ${ctx.weakScore}/100 in ${ctx.weakLabel} as a separate thing to work on, not a reason to doubt your independent instincts.`,
-    `Keep starting tasks the way you ran Phase 1: on your own terms. ${ctx.strongLabel} at ${ctx.strongScore}/100 is strong enough to trust, even while ${ctx.weakLabel} (${ctx.weakScore}/100) gets separate attention.`,
-  ],
-  "guidance-responsiveness": (ctx) => [
-    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — ask for a quick check-in or direction on unfamiliar tasks, since this attempt shows you convert guidance into real speed; just don't expect that same lift to show up in your ${ctx.weakLabel} work (${ctx.weakScore}/100).`,
-    `At ${ctx.strongScore}/100, ${ctx.strongLabel} is your edge — use it by asking for direction early rather than late. That's a different muscle than ${ctx.weakLabel}, which sits at ${ctx.weakScore}/100 and needs its own attention.`,
-    `Keep seeking guidance proactively — at ${ctx.strongScore}/100 in ${ctx.strongLabel}, you clearly put it to use. Pair that habit with a separate plan for ${ctx.weakLabel} (${ctx.weakScore}/100), since the two don't move together.`,
-  ],
-  "pace-consistency": (ctx) => [
-    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — a steady rhythm is a real asset on longer tasks; use it to set a reliable pace for others, even while ${ctx.weakLabel} (${ctx.weakScore}/100) is still developing.`,
-    `At ${ctx.strongScore}/100, ${ctx.strongLabel} means you rarely swing between bursts and stalls — that's worth naming out loud in team settings, separately from the work still needed on ${ctx.weakLabel} (${ctx.weakScore}/100).`,
-    `Keep the even, repeatable rhythm that earned you ${ctx.strongScore}/100 in ${ctx.strongLabel} — it's a dependable asset, distinct from the ${ctx.weakScore}/100 in ${ctx.weakLabel} that's worth separate attention.`,
-  ],
-  "diagnostic-clarity": (ctx) => [
-    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — keep writing out specific evidence behind people-decisions; it's a skill that transfers well beyond this exercise, unlike ${ctx.weakLabel} (${ctx.weakScore}/100), which needs its own practice.`,
-    `At ${ctx.strongScore}/100, ${ctx.strongLabel} is where you're clearest — keep naming the specific behavior behind a call, not just the label, while treating ${ctx.weakLabel} (${ctx.weakScore}/100) as a separate area to build.`,
-    `Your justifications already show real reasoning (${ctx.strongLabel}, ${ctx.strongScore}/100) — keep that habit visible to others, even as ${ctx.weakLabel} (${ctx.weakScore}/100) gets worked on separately.`,
-  ],
-  "reflective-capacity": (ctx) => [
-    `Your strength is ${ctx.strongLabel} (${ctx.strongScore}/100) — keep writing genuine, detailed reflections; that habit is doing real work, separate from ${ctx.weakLabel} (${ctx.weakScore}/100), which needs its own plan.`,
-    `At ${ctx.strongScore}/100, ${ctx.strongLabel} shows you reflect past the obvious first answer — protect that habit, and treat ${ctx.weakLabel} (${ctx.weakScore}/100) as a distinct area to build rather than something reflection alone will fix.`,
-    `Your learning responses already go beyond generic statements (${ctx.strongLabel}, ${ctx.strongScore}/100) — keep that up, independent of the separate work ${ctx.weakLabel} (${ctx.weakScore}/100) still needs.`,
-  ],
-};
-
-const DONT_VARIANTS: Record<DimensionScore["key"], (ctx: PairCtx) => string[]> = {
-  "independent-execution": (ctx) => [
-    `Don't assume a ${ctx.weakScore}/100 in ${ctx.weakLabel} means low capability overall — your ${ctx.strongScore}/100 in ${ctx.strongLabel} shows the capability is there; this is about the unguided opening stretch specifically.`,
-    `Don't let the ${ctx.weakScore}/100 in ${ctx.weakLabel} go unaddressed just because ${ctx.strongLabel} is strong (${ctx.strongScore}/100) — the two measure different moments of the same task.`,
-    `Don't skip a short orientation step on solo tasks just because it feels slow in the moment — at ${ctx.weakScore}/100, ${ctx.weakLabel} is where this attempt lost the most ground, even with ${ctx.strongLabel} at ${ctx.strongScore}/100.`,
-  ],
-  "guidance-responsiveness": (ctx) => [
-    `Don't assume guidance alone will lift your pace next time — at ${ctx.weakScore}/100, ${ctx.weakLabel} suggests direction didn't translate into much extra speed here, even with ${ctx.strongLabel} at ${ctx.strongScore}/100.`,
-    `Don't take ${ctx.strongScore}/100 in ${ctx.strongLabel} as a sign that guidance will automatically help everywhere — ${ctx.weakLabel} at ${ctx.weakScore}/100 says otherwise for this kind of task.`,
-    `Don't default to your own approach regardless of the direction given — ${ctx.weakLabel} at ${ctx.weakScore}/100 is the clearest sign that guidance isn't fully landing yet, ${ctx.strongLabel} notwithstanding (${ctx.strongScore}/100).`,
-  ],
-  "pace-consistency": (ctx) => [
-    `Don't ignore an uneven pace as just "how you work" — at ${ctx.weakScore}/100, ${ctx.weakLabel} is a real signal worth naming, even while ${ctx.strongLabel} sits at a strong ${ctx.strongScore}/100.`,
-    `Don't let ${ctx.strongLabel}'s strong ${ctx.strongScore}/100 distract from the ${ctx.weakScore}/100 in ${ctx.weakLabel} — a steady process and a strong skill aren't the same thing.`,
-    `Don't push through sharp pace swings without noticing them — ${ctx.weakLabel} at ${ctx.weakScore}/100 shows they're happening, regardless of the ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
-  ],
-  "diagnostic-clarity": (ctx) => [
-    `Don't settle for a one-line justification when a case has real nuance — at ${ctx.weakScore}/100, ${ctx.weakLabel} is your growth edge, even with ${ctx.strongLabel} at ${ctx.strongScore}/100.`,
-    `Don't let a strong ${ctx.strongScore}/100 in ${ctx.strongLabel} stand in for clear reasoning elsewhere — ${ctx.weakLabel} at ${ctx.weakScore}/100 needs its own attention.`,
-    `Don't assume your reasoning is obvious to a reader just because it's obvious to you — ${ctx.weakLabel} at ${ctx.weakScore}/100 suggests otherwise, separate from your ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
-  ],
-  "reflective-capacity": (ctx) => [
-    `Don't treat the reflection step as a formality — at ${ctx.weakScore}/100, ${ctx.weakLabel} is where this attempt has the most room to grow, even alongside a ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
-    `Don't stop at the first answer that comes to mind — ${ctx.weakLabel} at ${ctx.weakScore}/100 suggests there's more available, regardless of the strong ${ctx.strongScore}/100 in ${ctx.strongLabel}.`,
-    `Don't let a strong ${ctx.strongScore}/100 in ${ctx.strongLabel} substitute for depth in reflection — ${ctx.weakLabel} at ${ctx.weakScore}/100 is a separate thing worth its own effort.`,
-  ],
-};
-
-function buildDosAndDonts(
-  guidance: GuidanceResponseResult,
-  judgment: JudgmentProfile,
-  strongestDim: (DimensionScore & { score: number }) | null,
-  weakestDim: (DimensionScore & { score: number }) | null,
-  seed: number
-): { dos: string[]; donts: string[] } {
-  const dos: string[] = [];
-  const donts: string[] = [];
-
-  // Primary, pair-aware bullet — driven by the actual top-two dimensions.
-  if (strongestDim && weakestDim && strongestDim.key !== weakestDim.key) {
-    const pairCtx: PairCtx = {
-      strongLabel: strongestDim.label,
-      strongScore: strongestDim.score,
-      weakLabel: weakestDim.label,
-      weakScore: weakestDim.score,
-    };
-    dos.push(pickVariant(DO_VARIANTS[strongestDim.key](pairCtx), seed, 8));
-    donts.push(pickVariant(DONT_VARIANTS[weakestDim.key](pairCtx), seed, 18));
-  }
-
-  if (guidance.profile === "guidance-accelerated") {
-    dos.push(
-      "Ask for a quick check-in or direction early on unfamiliar tasks — this attempt shows you convert guidance into real speed."
-    );
-    donts.push(
-      "Don't assume you should always work it out alone first — on this kind of task, that cost you time compared to being guided."
-    );
-  } else if (guidance.profile === "high-independence") {
-    dos.push(
-      "Trust your own first pass on unfamiliar tasks — your independent pace here was close to your guided pace."
-    );
-    donts.push(
-      "Don't wait for detailed direction before starting — on this kind of task it added little, based on this attempt."
-    );
-  } else if (guidance.profile === "independent-preferring") {
-    dos.push(
-      "Notice when guidance is slowing you down rather than helping, and say so rather than silently complying."
-    );
-    donts.push("Don't treat this single result as proof you never need guidance — one attempt isn't a fixed trait.");
-  } else {
-    dos.push(
-      "Complete both phases of an exercise like this fully next time, so a guidance-response pattern can actually be read."
-    );
-    donts.push("Don't draw conclusions about your independence or guidance-responsiveness from an incomplete attempt.");
-  }
-
-  if (judgment.tendency === "coaching-leaning") {
-    dos.push(
-      "Keep defaulting to development and capability-building when a situation is ambiguous — it's a real pattern in your case choices."
-    );
-    donts.push("Don't default to coaching when the situation is actually about conduct or performance that needs direct correction.");
-  } else if (judgment.tendency === "counseling-leaning") {
-    dos.push("Keep naming performance and conduct issues directly rather than avoiding them.");
-    donts.push("Don't default to correction when someone is actually asking for development or confidence-building support.");
-  } else if (judgment.tendency === "integrative") {
-    dos.push(
-      "Keep holding both the developmental and corrective angle when a situation is genuinely mixed — your case choices show comfort with that complexity."
-    );
-    donts.push("Don't let 'it's both' become a way to avoid picking a clear first move when one is actually needed.");
-  } else {
-    dos.push("Keep deciding case-by-case rather than applying one default response to every people situation.");
-    donts.push("Don't let a lack of a strong pattern become indecision — each case still deserves a clear read.");
-  }
-
-  return { dos, donts };
-}
-
-interface DevelopmentAction {
-  action: string;
-  why: string;
-  how: string;
-  obstacle: string;
-}
-
-const ACTION_PLANS: Record<DimensionScore["key"], DevelopmentAction[]> = {
-  "independent-execution": [
-    {
-      action:
-        "Before starting an unfamiliar task, give yourself a fixed short window (e.g. 60–90 seconds) to orient before committing to an approach.",
-      why: "A clear orientation window turns 'figuring out where to start' into a bounded step instead of something that silently eats into your total time.",
-      how: "You'll notice you spend less time circling back to re-scan or re-read before actually making progress.",
-      obstacle:
-        "The instinct to just start moving can make a deliberate pause feel like it's slowing you down, even though it usually speeds up the whole task.",
-    },
-    {
-      action: "When working solo, narrate your plan to yourself (or write it down) in one sentence before you begin.",
-      why: "Externalizing a plan — even briefly — catches an unclear approach before you've sunk time into it.",
-      how: "You'll be able to point to a one-line plan at the start of a task, not just a result at the end.",
-      obstacle: "It can feel like an unnecessary extra step when the task seems simple at first glance.",
-    },
-    {
-      action: "After finishing a solo task, spend one minute noting what slowed you down before moving to the next thing.",
-      why: "Without this, the same friction point tends to repeat quietly across future solo tasks.",
-      how: "Your notes will start naming the same one or two friction points, which is the first sign you've found the real lever.",
-      obstacle: "It's easy to skip this step once a task is 'done' and move straight to the next thing.",
-    },
-  ],
-  "guidance-responsiveness": [
-    {
-      action: "When someone gives you direction, explicitly restate it back in your own words before acting on it.",
-      why: "This attempt suggests guidance isn't fully converting into pace — restating it is a simple way to make sure it's actually landing.",
-      how: "You'll catch yourself asking fewer follow-up or clarifying questions partway through the task.",
-      obstacle: "Restating guidance can feel redundant, especially when you think you already understood it.",
-    },
-    {
-      action: "Ask one clarifying question before starting, even when the direction given seems complete.",
-      why: "A single well-placed question often surfaces the gap between what was said and what you actually needed to know.",
-      how: "You'll notice fewer mid-task course corrections once you start the work.",
-      obstacle: "Asking a question can feel like it signals you didn't understand, when it usually does the opposite.",
-    },
-    {
-      action: "After a guided task, compare how you actually worked against what the guidance suggested.",
-      why: "This turns a one-off guided experience into a repeatable habit of actually using direction, rather than defaulting to your own approach regardless.",
-      how: "Over a few tasks, your actual approach and the guidance given will start to visibly converge.",
-      obstacle: "It takes a deliberate pause after the task is already 'done' to look back and compare.",
-    },
-  ],
-  "pace-consistency": [
-    {
-      action: "Break a longer task into small, similarly-sized chunks and check your pace after each one.",
-      why: "Checking in regularly surfaces an uneven pace while there's still time to adjust, instead of only noticing it at the end.",
-      how: "Your per-chunk times will start to look more similar to each other over a session.",
-      obstacle: "It's tempting to push through in one long stretch instead of pausing to check.",
-    },
-    {
-      action: "When you notice yourself speeding up or slowing down sharply, name out loud (or in a note) what just changed.",
-      why: "Most pace swings have an identifiable trigger — noticing it is the first step to managing it.",
-      how: "You'll be able to name the one or two triggers that most often shift your pace.",
-      obstacle: "Sharp pace changes often happen without much conscious awareness in the moment.",
-    },
-    {
-      action: "Set a steady target pace before starting a task, rather than just aiming to finish.",
-      why: "A pace target gives you something concrete to hold yourself to, rather than only noticing speed after the fact.",
-      how: "Your actual pace will start tracking closer to your stated target across attempts.",
-      obstacle: "Without a clock or counter in front of you, it's easy to lose track of pace mid-task.",
-    },
-  ],
-  "diagnostic-clarity": [
-    {
-      action: "For your next few people-related decisions, write down the specific evidence behind your call before acting on it.",
-      why: "This attempt's justifications were on the shorter side — writing out the evidence forces the reasoning to actually surface.",
-      how: "Your written justifications will start running two or three sentences rather than one short line.",
-      obstacle: "When a decision feels obvious in the moment, writing out the 'why' can feel like unnecessary extra work.",
-    },
-    {
-      action:
-        "Before labeling a situation as needing coaching, counseling, or both, name the specific behavior or signal driving that call.",
-      why: "A specific behavior is far more useful to a manager or coach than a general label.",
-      how: "You'll notice your justifications naming a concrete action or comment rather than a general impression.",
-      obstacle: "General impressions form faster than specific evidence, so it takes extra effort to dig for the latter.",
-    },
-    {
-      action: "Ask a colleague to read one of your justifications and tell you what's unclear.",
-      why: "A second reader quickly reveals which parts of your reasoning you've only explained to yourself.",
-      how: "Their follow-up questions will get shorter and less frequent over a few rounds.",
-      obstacle: "Sharing half-formed reasoning with someone else can feel exposing at first.",
-    },
-  ],
-  "reflective-capacity": [
-    {
-      action: "After any learning experience, write three responses instead of stopping at one.",
-      why: "This attempt's reflections were relatively brief — a forced third response usually surfaces the least obvious, most useful insight.",
-      how: "Your third response will start containing something you hadn't thought of when you wrote the first one.",
-      obstacle: "The first response that comes to mind often feels like 'enough,' making the second and third feel optional.",
-    },
-    {
-      action: "Replace general statements like 'be a better coach' with one specific, observable behavior to start or stop.",
-      why: "Specific behaviors are what actually change; general intentions tend to quietly fade.",
-      how: "You'll be able to name the exact moment you did (or didn't do) the behavior, not just a general sense of progress.",
-      obstacle: "Specific behaviors take more thought to identify than general aspirations.",
-    },
-    {
-      action: "Revisit your learning responses from this exercise again in two weeks and add to them.",
-      why: "A second look, once the exercise itself isn't fresh, often adds a layer of reflection the first pass misses.",
-      how: "Your updated response will reference something concrete that's happened since, not just the exercise itself.",
-      obstacle: "Once an exercise is submitted, it's easy to consider the reflection 'finished' and never revisit it.",
-    },
-  ],
-};
-
-const FALLBACK_ACTIONS: DevelopmentAction[] = [
-  {
-    action: "Retake both timed phases to completion in a single sitting.",
-    why: "A guidance-response pattern can only be read when both the independent and guided phases are finished.",
-    how: "You'll see a Phase 1 and Phase 2 time side by side instead of a 'Time out' marker.",
-    obstacle: "Finding 15 uninterrupted minutes can be the main barrier to a complete attempt.",
-  },
-  {
-    action: "Answer all five case studies with a choice and a short justification.",
-    why: "Partial case-study data limits how clearly your judgment pattern across Coaching, Counseling and Both can be read.",
-    how: "You'll be able to point to a clear Coach / Counsel / Both split across all five cases.",
-    obstacle: "Later cases can get rushed once earlier ones have taken a while.",
-  },
-  {
-    action: "Fill in all nine learning responses with specific, concrete detail.",
-    why: "Brief or missing reflections leave this report with less of your own material to work from.",
-    how: "You'll have three distinct responses in each of the three learning sections.",
-    obstacle: "The reflection step at the end of an exercise is easy to rush through.",
-  },
-];
-
-// Strengths & Growth Edge (salt=6 Strength / salt=7 Growth Edge): 3 real
-// variants per dimension, each combining the score with a concrete piece of
-// evidence already computed elsewhere in the report, and — for every
-// dimension — an explicit, named callback to the earlier report section that
-// evidence came from (Rule 4).
-interface DimContext {
-  avgJustificationWords: number;
-  avgLearningWords: number;
-  guidanceSpeedPct: number | null;
-  p1Time: string;
-  p2Time: string;
-}
-
-const STRENGTH_VARIANTS: Record<DimensionScore["key"], (score: number, ctx: DimContext) => string[]> = {
-  "independent-execution": (score, ctx) => [
-    `At ${score}/100, Independent Execution is your clearest strength here. Your Phase 1 deep-dive above showed a time of ${ctx.p1Time} on the no-guidance run — real comfort working things out before any direction is given, not just adequate performance under pressure.`,
-    `Independent Execution leads your five-dimension read at ${score}/100. The ${ctx.p1Time} you posted in Phase 1 (covered in the Phase 1 deep-dive earlier in this report), completed with zero guidance, is the concrete evidence behind that score, not an abstract rating.`,
-    `Your strongest score, at ${score}/100, is Independent Execution — and it's backed by a specific number already shown in your Phase 1 deep-dive: a ${ctx.p1Time} time with no cues of any kind. That's a capability shown, not claimed.`,
-  ],
-  "guidance-responsiveness": (score, ctx) => [
-    `Guidance Responsiveness is your strongest dimension at ${score}/100 — and as your Guidance Response Profile above showed, a ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% speed gain once direction arrived is exactly what's driving that score.`,
-    `At ${score}/100, Guidance Responsiveness leads the pack. That number isn't abstract: it's the same ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% jump from Phase 1 to Phase 2 your Guidance Response Profile already walked through.`,
-    `Your highest score, ${score}/100, sits in Guidance Responsiveness — the direct result of converting the ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% gap between Phase 1 and Phase 2 (covered earlier in your Guidance Response Profile) into real pace.`,
-  ],
-  "pace-consistency": (score, ctx) => [
-    `Pace Consistency tops your dimension scores at ${score}/100. Both your Phase 1 and Phase 2 deep-dives above pointed the same way: a rhythm that held steady (${ctx.p1Time} and ${ctx.p2Time}) rather than swinging between bursts and stalls.`,
-    `At ${score}/100, Pace Consistency is your clearest strength — the even, repeatable rhythm flagged in both phase deep-dives earlier in this report is what that score is built from.`,
-    `Your top score, ${score}/100, belongs to Pace Consistency. That's not a guess: it's the same steady-pace pattern your Phase 1 and Phase 2 sections above both independently showed.`,
-  ],
-  "diagnostic-clarity": (score, ctx) => [
-    `Diagnostic Clarity is your strongest dimension at ${score}/100 — as the Judgment Pattern section earlier in this report showed, your five case justifications averaged ${ctx.avgJustificationWords.toFixed(1)} words apiece, real reasoning behind each Coach / Counsel / Both call rather than a quick label.`,
-    `At ${score}/100, Diagnostic Clarity leads your scores. The Judgment Pattern section above already showed the evidence: justifications averaging ${ctx.avgJustificationWords.toFixed(1)} words — enough to actually see your reasoning, not just your conclusion.`,
-    `Your highest score, ${score}/100, is Diagnostic Clarity — earned by the same justifications covered in your Judgment Pattern section earlier, averaging ${ctx.avgJustificationWords.toFixed(1)} words apiece rather than one-line labels.`,
-  ],
-  "reflective-capacity": (score, ctx) => [
-    `Reflective Capacity is your strongest dimension at ${score}/100 — as the Your Reflection, Reflected Back section earlier in this report showed, your nine learning responses averaged ${ctx.avgLearningWords.toFixed(1)} words, genuine reflection rather than generic statements.`,
-    `At ${score}/100, Reflective Capacity leads the field. The responses quoted back to you earlier, in Your Reflection, Reflected Back, averaged ${ctx.avgLearningWords.toFixed(1)} words each — which is what's actually driving that number.`,
-    `Your top score, ${score}/100, sits in Reflective Capacity — backed by the same nine responses shown in Your Reflection, Reflected Back above, averaging ${ctx.avgLearningWords.toFixed(1)} words per response.`,
-  ],
-};
-
-const GROWTH_VARIANTS: Record<DimensionScore["key"], (score: number, ctx: DimContext) => string[]> = {
-  "independent-execution": (score, ctx) => [
-    `At ${score}/100, Independent Execution is where this attempt has the most room to grow. Your Phase 1 deep-dive above showed a time of ${ctx.p1Time}, posted with zero guidance — not a verdict on ability, just a sign that the opening, unguided stretch of a task is currently where you lose the most time.`,
-    `Independent Execution sits lowest at ${score}/100. The concrete number behind that, already shown in your Phase 1 deep-dive, is a ${ctx.p1Time} time — worth treating as a starting point to work from, not a ceiling.`,
-    `Your growth edge, at ${score}/100, is Independent Execution — visible directly in the ${ctx.p1Time} covered in your Phase 1 deep-dive above. Closing that gap starts with the opening minute of any solo task, not the whole task.`,
-  ],
-  "guidance-responsiveness": (score, ctx) => [
-    `Guidance Responsiveness is your growth edge at ${score}/100 — as your Guidance Response Profile above showed, only a ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% gap between Phase 1 and Phase 2 means direction didn't translate into much extra speed this time.`,
-    `At ${score}/100, Guidance Responsiveness has the most room to grow. That score traces straight back to the ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% Phase 1-to-Phase 2 gap already covered in your Guidance Response Profile — worth noticing whether guidance is being fully used when it's offered.`,
-    `Your lowest score, ${score}/100, is Guidance Responsiveness. The ${Math.abs(ctx.guidanceSpeedPct ?? 0)}% speed difference from your Guidance Response Profile above is modest enough that it's worth asking whether you default to your own approach regardless of the direction given.`,
-  ],
-  "pace-consistency": (score, ctx) => [
-    `Pace Consistency is your growth edge at ${score}/100 — the uneven rhythm flagged in your Phase 1 and Phase 2 deep-dives above (${ctx.p1Time} and ${ctx.p2Time}, with bursts followed by stalls rather than a level pace) is what's driving that number.`,
-    `At ${score}/100, Pace Consistency has the most room to grow. Both phase deep-dives earlier in this report pointed to the same thing: momentum that comes and goes rather than a steady working rhythm.`,
-    `Your lowest score, ${score}/100, sits in Pace Consistency — visible in the uneven pace already described in your Phase 1 and Phase 2 sections above.`,
-  ],
-  "diagnostic-clarity": (score, ctx) => [
-    `Diagnostic Clarity is your growth edge at ${score}/100 — as the Judgment Pattern section earlier in this report showed, your five case justifications averaged only ${ctx.avgJustificationWords.toFixed(1)} words apiece, short enough to leave less for a manager or coach to go on.`,
-    `At ${score}/100, Diagnostic Clarity has the most room to grow. The Judgment Pattern section above already showed it: justifications averaging just ${ctx.avgJustificationWords.toFixed(1)} words each, short enough that the reasoning behind your choice isn't always visible.`,
-    `Your lowest score, ${score}/100, is Diagnostic Clarity — a direct result of the justifications covered in your Judgment Pattern section, averaging ${ctx.avgJustificationWords.toFixed(1)} words apiece. A sentence or two more per case would move this number.`,
-  ],
-  "reflective-capacity": (score, ctx) => [
-    `Reflective Capacity is your growth edge at ${score}/100 — as the Your Reflection, Reflected Back section earlier in this report showed, your nine learning responses averaged only ${ctx.avgLearningWords.toFixed(1)} words, brief enough that there's likely more insight available than what's been captured so far.`,
-    `At ${score}/100, Reflective Capacity has the most room to grow. The responses quoted back to you in Your Reflection, Reflected Back averaged just ${ctx.avgLearningWords.toFixed(1)} words each — short responses tend to stop at the first, most obvious thought.`,
-    `Your lowest score, ${score}/100, sits in Reflective Capacity — built from the same nine responses shown in Your Reflection, Reflected Back above, averaging ${ctx.avgLearningWords.toFixed(1)} words apiece. Pushing for a third, less-obvious response per section is the fastest way to move this number.`,
-  ],
-};
-
-function buildStrengthText(dim: DimensionScore & { score: number }, ctx: DimContext, seed: number): string {
-  return pickVariant(STRENGTH_VARIANTS[dim.key](dim.score, ctx), seed, 6);
-}
-
-function buildGrowthText(dim: DimensionScore & { score: number }, ctx: DimContext, seed: number): string {
-  return pickVariant(GROWTH_VARIANTS[dim.key](dim.score, ctx), seed, 7);
-}
-
-// Development Plan (Rule 4 cross-reference): names the Executive Summary's
-// own checklist score, and — on the first action only, when available — a
-// specific quote already surfaced in the Judgment Pattern section.
-function renderWhy(rationale: string, dimLabel: string, score: number, crossRef: string): string {
-  return `At ${score}/100 on the Five-Dimension Checklist in your Executive Summary above, ${dimLabel} is why this action is on your plan. ${rationale}${crossRef}`;
-}
-
-function findFirstThemeAcrossCases(caseItems: CaseItem[]): { caseId: number; snippet: string } | null {
-  for (const c of caseItems) {
-    const match = detectTheme(c.justification);
-    if (match) return { caseId: c.id, snippet: match.snippet };
-  }
-  return null;
-}
-
-function bandChipStyle(band: DimensionScore["band"]): CSSProperties {
-  if (band === "Strong") {
-    return { background: "#ecfdf5", border: "1px solid #bbf7d0", color: "#15803d" };
-  }
-  if (band === "Moderate") {
-    return { background: "#eff6ff", border: "1px solid #bfdbfe", color: "#1d4ed8" };
-  }
-  if (band === "Developing") {
-    return { background: "#fff7ed", border: "1px solid #fed7aa", color: "#c2410c" };
-  }
-  return { background: "#f8fafc", border: "1px solid #e2e8f0", color: "#64748b" };
+export interface ReportAssessmentInput {
+  id: string;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  scores: any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  answers: Record<string, any> | null;
+  completed_at?: string | null;
+  created_at?: string | null;
 }
 
 export default async function ReportPage({ params }: PageProps) {
@@ -762,17 +58,10 @@ export default async function ReportPage({ params }: PageProps) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
-    redirect("/");
-  }
+  if (!user) redirect("/");
 
-  // Fetch profile and assessment in parallel
   const [profileRes, assessmentRes] = await Promise.all([
-    supabase
-      .from("profiles")
-      .select("full_name, organization, designation")
-      .eq("id", user.id)
-      .maybeSingle(),
+    supabase.from("profiles").select("full_name, organization, designation").eq("id", user.id).maybeSingle(),
     supabase
       .from("assessment_coaching")
       .select("id, user_id, status, completed_at, scores, dominant_styles, answers, created_at")
@@ -782,81 +71,66 @@ export default async function ReportPage({ params }: PageProps) {
   ]);
 
   const profile = profileRes.data;
-  if (!profile) {
-    redirect("/onboarding");
-  }
+  if (!profile) redirect("/onboarding");
 
   const { data: assessment, error } = assessmentRes;
-  if (error || !assessment) {
-    notFound();
-  }
+  if (error || !assessment) notFound();
+  if (assessment.status !== "completed") redirect("/dashboard");
 
-  if (assessment.status !== "completed") {
-    redirect("/dashboard");
-  }
+  return <ReportDocument assessment={assessment} profile={profile} />;
+}
 
-  // Deterministic per-person seed for the multi-variant narrative engine —
-  // same person always sees the same phrasing on reload, different people
-  // see different variants within the same interpretive bucket.
+/* ===========================================================================
+   Document
+   ========================================================================= */
+
+export function ReportDocument({
+  assessment,
+  profile,
+}: {
+  assessment: ReportAssessmentInput;
+  profile: ReportProfileInput;
+}) {
   const seed = seedFromId(assessment.id);
-
   const scoreData = (assessment.scores || {}) as CoachingScoreResult;
-  const p1Time = scoreData.p1Formatted || "Time out";
-  const p2Time = scoreData.p2Formatted || "Time out";
+
   const p1Found = scoreData.p1Found ?? (scoreData.p1Complete ? 60 : 0);
   const p2Found = scoreData.p2Found ?? (scoreData.p2Complete ? 60 : 0);
 
-  // Pace data
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const rawAnswers = (assessment.answers || {}) as Record<string, any>;
   const p1FoundTimes = (rawAnswers.phase1?.foundTimes as number[] | undefined) || null;
   const p2FoundTimes = (rawAnswers.phase2?.foundTimes as number[] | undefined) || null;
-  const hasPaceData =
-    (Array.isArray(p1FoundTimes) && p1FoundTimes.length > 0) ||
-    (Array.isArray(p2FoundTimes) && p2FoundTimes.length > 0);
 
   const savedCases = scoreData.cases || {};
   const caseItems: CaseItem[] = CASES.map((c) => {
     const entry = savedCases[String(c.id)] || savedCases[c.id] || {};
+    const choice = (entry.choice || "c") as CaseChoice;
     return {
       id: c.id,
       name: c.name,
       text: c.text,
-      choice: entry.choice || "c",
-      label:
-        entry.label ||
-        (entry.choice === "c"
-          ? "Coaching"
-          : entry.choice === "s"
-          ? "Counseling"
-          : "Both"),
+      choice,
+      label: entry.label || (choice === "c" ? "Coaching" : choice === "s" ? "Counseling" : "Both"),
       justification: entry.justification || "",
     };
   });
 
-  const rawLearning = assessment.answers?.learning || {};
-  const learningSections: LearningItem[] = LEARNING_SECTIONS.map((sec) => {
+  const rawLearning = rawAnswers.learning || {};
+  const learningItems: LearningItem[] = LEARNING_SECTIONS.map((sec) => {
     const list = rawLearning[sec.key] || [];
-    return {
-      key: sec.key,
-      step: sec.step,
-      prompt: sec.prompt,
-      title: sec.title,
-      responses: [list[0] || "", list[1] || "", list[2] || ""],
-    };
+    return { key: sec.key, title: sec.title, responses: [list[0] || "", list[1] || "", list[2] || ""] };
   });
 
-  const completionDate =
-    assessment.completed_at || assessment.created_at || new Date().toISOString();
-  const formattedDate = new Date(completionDate).toLocaleDateString("en-US", {
+  const completionDate = assessment.completed_at || assessment.created_at || new Date().toISOString();
+  const formattedDate = new Date(completionDate).toLocaleDateString("en-GB", {
     year: "numeric",
     month: "long",
     day: "numeric",
   });
 
-  // ============================================================
-  // Interpretive layer — all derived from this attempt's own data
-  // ============================================================
+  /* ---- measurement layer ------------------------------------------------ */
+
   const p1Pace = computePaceMetrics(p1FoundTimes);
   const p2Pace = computePaceMetrics(p2FoundTimes);
   const guidance = computeGuidanceResponse(
@@ -869,14 +143,34 @@ export default async function ReportPage({ params }: PageProps) {
   );
   const judgment = computeJudgmentProfile(caseItems.map((c) => c.choice));
 
-  const totalJustWords = caseItems.reduce((sum, c) => sum + wordCount(c.justification), 0);
-  const avgJustificationWords = caseItems.length > 0 ? totalJustWords / caseItems.length : 0;
+  const allJustifications = caseItems.map((c) => ({ caseId: c.id, text: c.justification }));
+  const caseEvaluations: CaseEvaluation[] = caseItems.map((c) =>
+    evaluateCase(c.id, c.name, c.choice, c.label, c.justification, c.text, seed, allJustifications)
+  );
 
-  const allLearningResponses = learningSections.flatMap((sec) => sec.responses);
-  const totalLearningWords = allLearningResponses.reduce((sum, r) => sum + wordCount(r), 0);
-  const avgLearningWords = allLearningResponses.length > 0 ? totalLearningWords / allLearningResponses.length : 0;
+  const allLearningTexts = learningItems.flatMap((sec) =>
+    sec.responses.map((text) => ({ key: sec.key as SectionKey, text }))
+  );
+  const reflectionEvaluations: ReflectionSectionEvaluation[] = learningItems.map((sec) =>
+    evaluateReflectionSection(sec.key, sec.responses, allLearningTexts, seed)
+  );
 
-  const dimensionScores = computeDimensionScores({
+  const avgJustificationWords =
+    caseItems.reduce((sum, c) => sum + wordCount(c.justification), 0) / Math.max(1, caseItems.length);
+  const allLearningResponses = learningItems.flatMap((s) => s.responses);
+  const avgLearningWords =
+    allLearningResponses.reduce((sum, r) => sum + wordCount(r), 0) / Math.max(1, allLearningResponses.length);
+
+  const justificationIssue = caseItems.some((c) => isCopyOfReference(c.justification, c.text))
+    ? "Justifications repeat the scenario text rather than the participant's reasoning."
+    : isDegenerateResponseSet(caseItems.map((c) => c.justification))
+    ? "The same text was reused across several case justifications."
+    : null;
+  const learningIssue = isDegenerateResponseSet(allLearningResponses)
+    ? "The same text was reused across several reflection responses."
+    : null;
+
+  const dimensions = computeDimensionScores({
     p1Secs: scoreData.p1Secs,
     p2Secs: scoreData.p2Secs,
     p1Complete: scoreData.p1Complete,
@@ -887,1181 +181,1475 @@ export default async function ReportPage({ params }: PageProps) {
     guidance,
     avgJustificationWords,
     avgLearningWords,
+    justificationIssue,
+    learningIssue,
   });
 
-  const archetype = computeArchetype(guidance.profile, judgment.tendency);
-
-  const nonNullDims = dimensionScores.filter(
-    (d): d is DimensionScore & { score: number } => d.score !== null
-  );
-  const compositeScore =
-    nonNullDims.length > 0
-      ? Math.round(nonNullDims.reduce((sum, d) => sum + d.score, 0) / nonNullDims.length)
-      : null;
-
-  const strengthDim = nonNullDims.length > 0 ? nonNullDims.reduce((a, b) => (b.score > a.score ? b : a)) : null;
-  const growthDimRaw = nonNullDims.length > 0 ? nonNullDims.reduce((a, b) => (b.score < a.score ? b : a)) : null;
-  const growthDim = nonNullDims.length < 2 ? null : growthDimRaw;
-
-  const band = Math.max(10, Math.round(scoreData.p1Secs * 0.1));
-  const verdictText = buildVerdict(scoreData, guidance, judgment, band, seed);
-  const dosDonts = buildDosAndDonts(guidance, judgment, strengthDim, growthDim, seed);
-  const developmentActions = growthDim ? ACTION_PLANS[growthDim.key] : FALLBACK_ACTIONS;
-  const developmentPlanLabel = growthDim ? growthDim.label : "Completing the exercise";
-  const developmentScore = growthDim ? growthDim.score : compositeScore ?? 0;
-
-  const dimCtx: DimContext = {
-    avgJustificationWords,
-    avgLearningWords,
-    guidanceSpeedPct: guidance.speedImprovementPct,
-    p1Time,
-    p2Time,
-  };
-
-  const guidanceNarrative = buildGuidanceNarrative(guidance, seed);
-  const phase1Narrative = buildPhaseNarrative("Phase 1", p1Pace, seed, 2);
-  const phase2Narrative = `${buildPhaseNarrative("Phase 2", p2Pace, seed, 3)} ${phaseContrastClause(p1Pace, p2Pace)}`;
-
-  // Rule 4 cross-reference for the Development Plan: the first case (in
-  // order) whose justification matched a theme keyword, quoted back by name.
-  const themeCallback = findFirstThemeAcrossCases(caseItems);
-  const crossRefSuffix = themeCallback
-    ? ` It's also worth noting that elsewhere in this attempt — in your Case ${themeCallback.caseId} justification — you wrote "${themeCallback.snippet}", which shows the same kind of close attention this plan is asking you to bring to your own pace and reasoning.`
-    : "";
-
-  const devPlanIntroVariants = [
-    `Three actions tied to ${developmentPlanLabel} — the dimension with the most room to grow from this attempt.`,
-    `${developmentPlanLabel} came out lowest on your five-dimension read, so these three actions are built around closing that specific gap.`,
-    `These three actions all target the same place: ${developmentPlanLabel}, the dimension with the most room to grow from this attempt.`,
-  ];
-  const devPlanIntro = pickVariant(devPlanIntroVariants, seed, 9);
-
-  // ============================================================
-  // Deterministic Height-Based Pagination for Flowing Pages
-  // ============================================================
-  const allFlowItems: FlowItem[] = [];
-
-  // 1. Judgment Pattern Summary
-  allFlowItems.push({
-    type: "judgment-summary",
-    height: 155,
+  const model = buildReportModel({
+    scoreData,
+    p1Found,
+    p2Found,
+    p1Pace,
+    p2Pace,
+    guidance,
+    judgment,
+    caseItems,
+    caseEvaluations,
+    learningItems,
+    reflectionEvaluations,
+    dimensions,
+    justificationIssue,
+    learningIssue,
   });
 
-  // 2. 5 Judgment Case Commentary Cards
-  for (const c of caseItems) {
-    const commentary = caseCommentary(c.choice, c.name, c.justification, seed, c.id);
-    const lines = Math.ceil(commentary.length / 95) || 1;
-    const estHeight = 100 + lines * 20;
-    allFlowItems.push({
-      type: "judgment-case-card",
-      item: c,
-      commentary,
-      height: estHeight,
-    });
-  }
+  const hasPaceData =
+    (Array.isArray(p1FoundTimes) && p1FoundTimes.length > 1) ||
+    (Array.isArray(p2FoundTimes) && p2FoundTimes.length > 1);
 
-  // 3. Learning Header
-  allFlowItems.push({
-    type: "learning-header",
-    height: 70,
-  });
-
-  // 4. 3 Learning Sections
-  for (const sec of learningSections) {
-    let respLinesTotal = 0;
-    for (const r of sec.responses) {
-      respLinesTotal += Math.ceil((r?.length || 0) / 100) || 1;
-    }
-    const estHeight = 85 + sec.responses.length * 36 + respLinesTotal * 20;
-    allFlowItems.push({
-      type: "learning-section",
-      item: sec,
-      height: estHeight,
-    });
-  }
-
-  // Pack items into pages (usable height ~900px)
-  const PAGE_USABLE_HEIGHT = 900;
-  const flowPages: FlowItem[][] = [];
-  let currentGroup: FlowItem[] = [];
-  let currentHeight = 0;
-
-  for (const item of allFlowItems) {
-    if (currentGroup.length === 0) {
-      currentGroup.push(item);
-      currentHeight = item.height;
-    } else if (currentHeight + item.height + 18 <= PAGE_USABLE_HEIGHT) {
-      currentGroup.push(item);
-      currentHeight += item.height + 18;
-    } else {
-      flowPages.push(currentGroup);
-      currentGroup = [item];
-      currentHeight = item.height;
-    }
-  }
-  if (currentGroup.length > 0) {
-    flowPages.push(currentGroup);
-  }
-
-  const flowPageCount = flowPages.length;
-
-  // Fixed pages before the flow: Cover(1), Suite(2), Executive Summary(3),
-  // Science(4), Phase1 Deep-Dive(5), Phase2 Deep-Dive(6), Guidance Profile(7)
-  const FIXED_BEFORE_FLOW = 7;
-  const judgmentStartPage = FIXED_BEFORE_FLOW + 1; // judgment-summary is always first flow item
-
-  // Determine which page number "Your Reflection, Reflected Back" starts on
-  let learningStartPage = judgmentStartPage;
-  for (let pIdx = 0; pIdx < flowPages.length; pIdx++) {
-    const pageItems = flowPages[pIdx];
-    if (pageItems.some((it) => it.type === "learning-header" || it.type === "learning-section")) {
-      learningStartPage = FIXED_BEFORE_FLOW + 1 + pIdx;
-      break;
-    }
-  }
-
-  // Fixed pages after the flow: Strengths & Growth Edge, Do's & Don'ts,
-  // Development Plan, Report Limits
-  const strengthsPageNum = FIXED_BEFORE_FLOW + flowPageCount + 1;
-  const dosDontsPageNum = FIXED_BEFORE_FLOW + flowPageCount + 2;
-  const devPlanPageNum = FIXED_BEFORE_FLOW + flowPageCount + 3;
-  const limitsPageNum = FIXED_BEFORE_FLOW + flowPageCount + 4;
-
-  const disclaimerPageNum = limitsPageNum + 1;
-  const aboutPageNum = limitsPageNum + 2;
-  const thankYouPageNum = limitsPageNum + 3;
-  const totalPages = thankYouPageNum;
-
-  const tocItems = [
-    { page: 3, title: "Executive summary: composite score, archetype and verdict" },
-    { page: 4, title: "The science behind this exercise: how it is designed to work" },
-    { page: 5, title: "Phase 1 deep-dive: Telling — pace and orientation time" },
-    { page: 6, title: "Phase 2 deep-dive: Coaching — pace and the contrast with Phase 1" },
-    { page: 7, title: "Your guidance response profile: speed, consistency and style read" },
-    { page: judgmentStartPage, title: "Judgment pattern across the five case studies" },
-    { page: learningStartPage, title: "Your reflection, reflected back — in your own words" },
-    { page: strengthsPageNum, title: "Strengths & growth edge" },
-    { page: dosDontsPageNum, title: "Do's and don'ts" },
-    { page: devPlanPageNum, title: "Your development plan" },
-    { page: limitsPageNum, title: "A note on this report's limits" },
-    { page: disclaimerPageNum, title: "Disclaimer, Privacy and Terms" },
-    { page: aboutPageNum, title: "About Infopace and company overview" },
-    { page: thankYouPageNum, title: "Thank you and contact information" },
+  const tocEntries: TocEntry[] = [
+    { part: "—", title: "Our Psychometric Tool Suite", note: "The nine Infopace exercises, and where this one sits", sectionId: "suite" },
+    { part: "01", title: "What this attempt shows", note: "The headline finding, the numbers behind it, and where to start", sectionId: "summary" },
+    { part: "02", title: "Your five-dimension profile", note: "Each dimension next to the evidence that produced it", sectionId: "profile" },
+    { part: "03", title: "How this exercise works", note: "What the number board measures, and what it deliberately does not", sectionId: "method" },
+    { part: "04", title: "Evidence: the two runs", note: "Unguided against guided, pace by pace", sectionId: "runs" },
+    { part: "05", title: "The five decisions", note: "Your choices and your reasoning, case by case", sectionId: "decisions" },
+    { part: "06", title: "Your reflection", note: "Every response as written, with what would make it more useful", sectionId: "reflection" },
+    { part: "07", title: "Strengths and growth edges", note: "What the attempt supports claiming, and what it does not", sectionId: "strengths" },
+    { part: "08", title: "Do's and don'ts", note: "Drawn from your own pattern, not from general advice", sectionId: "dosdonts" },
+    { part: "09", title: "The next ninety days", note: "Three moves, each with a test for whether it happened", sectionId: "plan" },
+    { part: "10", title: "Discussion guide", note: "Five questions for a coach, manager or facilitator", sectionId: "discussion" },
+    { part: "11", title: "What this report cannot tell you", note: "The honest limits of a fifteen-minute exercise", sectionId: "limits" },
   ];
 
-  return (
-    <div className={styles.reportViewport}>
-      <ReportToolbar
-        id={assessment.id}
-        fullName={profile.full_name}
-        completionDateIso={completionDate}
+  /* ---- document assembly ------------------------------------------------ */
+
+  const items: ReportItem[] = [];
+
+  // --- Cover -------------------------------------------------------------
+  items.push({
+    kind: "page",
+    id: "cover",
+    bare: true,
+    node: (
+      <section className={`report-page ${styles.cover}`}>
+        <div className={styles.coverGrid} />
+        <div className={styles.coverGlow} />
+
+        <div className={styles.coverTop}>
+          <InfopaceLogo height={38} width={89} pill />
+          <div className={`${styles.coverEyebrow} mono`}>Psychometric exercise report</div>
+          <h1 className={`${styles.coverTitle} serif`}>
+            Coaching:
+            <span className={styles.coverTitleAccent}>Telling vs Coaching</span>
+          </h1>
+          <p className={styles.coverLede}>
+            A record of one fifteen-minute attempt: two runs at the same task, five workplace decisions,
+            and nine written reflections — read back against what each of them can actually support.
+          </p>
+        </div>
+
+        <div className={styles.coverMid}>
+          <div className={styles.coverHairline} />
+          <div className={styles.coverMetaGrid}>
+            <div>
+              <div className={`${styles.coverMetaLabel} mono`}>Prepared for</div>
+              <div className={styles.coverMetaValue}>{profile.full_name}</div>
+            </div>
+            <div>
+              <div className={`${styles.coverMetaLabel} mono`}>Completed</div>
+              <div className={styles.coverMetaValue}>{formattedDate}</div>
+            </div>
+            <div>
+              <div className={`${styles.coverMetaLabel} mono`}>Organisation</div>
+              <div className={styles.coverMetaValue}>{profile.organization || "—"}</div>
+            </div>
+            <div>
+              <div className={`${styles.coverMetaLabel} mono`}>Role</div>
+              <div className={styles.coverMetaValue}>{profile.designation || "—"}</div>
+            </div>
+          </div>
+        </div>
+
+        <div className={styles.coverBottom}>
+          <div className={styles.coverHairline} />
+          <div className={styles.coverFootRow}>
+            <div className={styles.coverFootNote}>
+              Issued by Infopace Management Pvt. Ltd. Scored against this attempt alone — no norm group,
+              no percentile, no comparison to any other participant.
+            </div>
+            <div className={`${styles.coverYear} mono`}>{new Date(completionDate).getFullYear()}</div>
+          </div>
+        </div>
+      </section>
+    ),
+  });
+
+  // --- Page 2: preserved tool-suite page ---------------------------------
+  items.push({
+    kind: "page",
+    id: "suite",
+    bare: true,
+    sectionId: "suite",
+    node: <SuitePage toolName={TOOL_NAME} />,
+  });
+
+  // --- Contents ----------------------------------------------------------
+  items.push({
+    kind: "page",
+    id: "contents",
+    node: (
+      <div>
+        <SectionHead
+          part="Contents"
+          title="What is in this report"
+          standfirst="Twelve parts. The first tells you what the attempt shows; the rest show their working. Page numbers are generated from the finished layout, so they are exact."
+        />
+        <ReportToc entries={tocEntries} />
+
+        <div style={{ marginTop: "16px" }} className={`${styles.callout} ${styles.calloutInfo}`}>
+          <div className={styles.calloutLabel}>How to read it</div>
+          <div className={styles.calloutText}>
+            Every claim in this report is followed by the number or the sentence that produced it. Where the data
+            could not support a claim, the report says so instead of estimating — a blank here means a blank in the
+            attempt, and that is itself worth knowing. Nothing is compared against other people: the only benchmark
+            used anywhere is this exercise&apos;s own ten-per-cent band, applied to your two runs.
+          </div>
+        </div>
+      </div>
+    ),
+    sectionId: "contents",
+  });
+
+  // --- 01 Executive summary ---------------------------------------------
+  items.push({
+    kind: "page",
+    id: "summary",
+    sectionId: "summary",
+    node: (
+      <div>
+        <SectionHead
+          part="Part 01"
+          title="What this attempt shows"
+          standfirst={`${profile.full_name}${profile.designation ? ` · ${profile.designation}` : ""}${
+            profile.organization ? ` · ${profile.organization}` : ""
+          } · completed ${formattedDate}`}
+        />
+
+        <div className={styles.headline}>
+          <div className={`${styles.headlineLabel} mono`}>The finding</div>
+          <div className={`${styles.headlineClaim} serif`}>{model.headline.claim}</div>
+          <div className={styles.headlineSupport}>{model.headline.support}</div>
+        </div>
+
+        <div style={{ marginTop: "12px" }} className={`${styles.tiles} ${styles.tiles4}`}>
+          {model.facts.map((f) => (
+            <TileBox key={f.label} fact={f} />
+          ))}
+        </div>
+
+        <div style={{ marginTop: "14px" }}>
+          <div className={`${styles.eyebrow} mono`}>The three things worth knowing</div>
+          <div style={{ marginTop: "8px" }} className={styles.findings}>
+            {model.findings.map((f, i) => (
+              <div
+                key={i}
+                className={`${styles.finding} ${
+                  f.tone === "warn" ? styles.findingWarn : f.tone === "good" ? styles.findingGood : ""
+                }`}
+              >
+                <span className={`${styles.findingNum} mono`}>{i + 1}</span>
+                <span>
+                  <div className={styles.findingClaim}>{f.claim}</div>
+                  <div className={styles.findingEvidence}>{f.evidence}</div>
+                  <div className={`${styles.findingRef} mono`}>Shown in full · {f.ref}</div>
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div style={{ marginTop: "14px" }} className={`${styles.split} ${styles.split2of3}`}>
+          <div className={`${styles.callout} ${styles.calloutGood}`}>
+            <div className={styles.calloutLabel}>Start here · {model.firstMove.by}</div>
+            <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#124f3f", lineHeight: 1.4, marginBottom: "5px" }}>
+              {model.firstMove.action}
+            </div>
+            <div className={styles.calloutText}>{model.firstMove.why}</div>
+          </div>
+
+          <div className={styles.panel}>
+            <div className={styles.panelLabel}>Confidence in this read</div>
+            <div style={{ fontSize: "17px", fontWeight: 700, color: "#0b1b33", marginBottom: "5px" }}>
+              {model.confidence.level}
+            </div>
+            <div className={styles.bodyTight}>{model.confidence.reason}</div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 02 Dimension profile ---------------------------------------------
+  items.push({
+    kind: "page",
+    id: "profile",
+    sectionId: "profile",
+    node: (
+      <div>
+        <SectionHead
+          part="Part 02"
+          title="Your five-dimension profile"
+          standfirst="Five readings, each from a different part of the attempt. A dimension with no reliable input is shown as unavailable rather than plotted at zero — the two mean very different things."
+        />
+
+        <div className={`${styles.split} ${styles.split1of2}`}>
+          <div className={styles.chartFrame} style={{ display: "flex", justifyContent: "center", paddingTop: "12px" }}>
+            <DimensionRadarChart
+              dimensions={dimensions.map((d) => ({ key: d.key, label: d.label, score: d.score }))}
+              size={212}
+              accent="#1a56db"
+            />
+          </div>
+
+          <div>
+            {dimensions.map((d) => (
+              <div className={styles.dimRow} key={d.key}>
+                <span className={styles.dimLabel}>{d.label}</span>
+                <span className={styles.dimTrack}>
+                  <span
+                    className={`${styles.dimFill} ${d.score === null ? styles.dimFillMuted : ""}`}
+                    style={{ width: `${d.score ?? 0}%` }}
+                  />
+                </span>
+                {d.score === null ? (
+                  <span className={`${styles.dimScoreNa} mono`}>n/a</span>
+                ) : (
+                  <span className={`${styles.dimScore} mono`}>{d.score}</span>
+                )}
+                <span className={`${styles.dimBand} ${bandClass(d.band)}`}>{d.band || "No data"}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className={styles.rule} />
+
+        <div className={`${styles.eyebrow} mono`}>What each one is measured from</div>
+        <div style={{ marginTop: "9px" }} className={styles.kvGrid}>
+          {dimensions.map((d) => (
+            <DimensionSource key={d.key} dim={d} />
+          ))}
+        </div>
+
+        <div style={{ marginTop: "14px" }} className={`${styles.callout} ${styles.calloutWarn}`}>
+          <div className={styles.calloutLabel}>Read these as instrument readings, not as grades</div>
+          <div className={styles.calloutText}>
+            Three of the five are timings and rhythms from a visual-search task; two are counts over free text. None of
+            them measures management ability. They are useful in exactly one way — as a record of what this attempt did,
+            against which the next attempt can be compared.
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 03 Method ---------------------------------------------------------
+  items.push({
+    kind: "page",
+    id: "method",
+    sectionId: "method",
+    node: (
+      <div>
+        <SectionHead
+          part="Part 03"
+          title="How this exercise works"
+          standfirst="The design is deliberately plain, which is what makes the result legible: one task, done twice, with exactly one thing changed between the runs."
+        />
+
+        <div className={`${styles.split} ${styles.split2}`}>
+          <div className={styles.panel}>
+            <div className={styles.panelLabel}>Run one · Telling</div>
+            <div className={styles.body}>
+              Sixty numbered circles, scattered at fixed positions. Find them in order, 1 to 60, with nothing
+              highlighted and no feedback beyond a number accepting your click. Every find costs a full search of the
+              board. This is what work feels like when someone knows the goal and nothing else.
+            </div>
+          </div>
+          <div className={styles.panel}>
+            <div className={styles.panelLabel}>Run two · Coaching</div>
+            <div className={styles.body}>
+              The identical board, in the identical positions — but the number you need next pulses. The search cost
+              drops to nothing and what remains is execution. This is what the same work feels like with direction
+              available at the moment it is needed.
+            </div>
+          </div>
+        </div>
+
+        <div style={{ marginTop: "12px" }} className={`${styles.callout} ${styles.calloutInfo}`}>
+          <div className={styles.calloutLabel}>Why the positions never change</div>
+          <div className={styles.calloutText}>
+            Randomising the board between runs would make the second run a different task, and the comparison would
+            measure luck. Keeping it fixed means the only variable between your two times is the presence of guidance —
+            which is the entire point. It also means the second run carries a learning advantage, and the report treats
+            the gap between the runs as the combined effect of guidance and familiarity, not of guidance alone.
+          </div>
+        </div>
+
+        <div className={styles.rule} />
+
+        <div className={`${styles.eyebrow} mono`}>The three things the exercise captures</div>
+        <div style={{ marginTop: "9px" }} className={styles.kvGrid}>
+          <span className={styles.kvKey}>Timing</span>
+          <span className={styles.kvVal}>
+            Every find is timestamped, so the record holds not only how long each run took but the interval between
+            consecutive finds — enough to see where you sped up, stalled, or held an even rhythm.
+          </span>
+          <span className={styles.kvKey}>Judgment</span>
+          <span className={styles.kvVal}>
+            Five workplace scenarios, each classified as coaching, counseling or both, with a written justification. No
+            scenario has a correct answer; the justification is the part that can be examined.
+          </span>
+          <span className={styles.kvKey}>Reflection</span>
+          <span className={styles.kvVal}>
+            Three sections — what you learned, what you will keep doing, what you will stop doing — up to three
+            responses each. This is the step that decides whether the experience becomes a change in behaviour.
+          </span>
+        </div>
+
+        <div style={{ marginTop: "12px" }} className={`${styles.callout}`}>
+          <div className={styles.calloutLabel}>What it is not</div>
+          <div className={styles.calloutText}>
+            Not a test of intelligence, management skill, or suitability for a role. Not normed against a population.
+            Not marked by a human or by a language model — the written work is assessed by pattern rules that can see
+            whether a consideration was raised, and cannot see whether raising it was wise.
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 04 The two runs ---------------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "runs-head",
+    startsPage: true,
+    sectionId: "runs",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 04"
+        title="Evidence: the two runs"
+        standfirst="The same sixty targets, twice. What follows is each run on its own terms, then what the difference between them is worth."
       />
+    ),
+  });
 
-      <div className={styles.pagesWrapper}>
-        {/* ================= PAGE 1: COVER ================= */}
-        <section className={`report-page ${styles.page} ${styles.coverPage}`}>
-          <div className={styles.coverTop}>
-            <div style={{ marginBottom: "28px" }}>
-              <InfopaceLogo height={44} width={103} />
+  for (const read of model.phaseRead) {
+    items.push({
+      kind: "flow",
+      id: `phase-${read.phase}`,
+      node: (
+        <div className={styles.card}>
+          <div className={styles.cardHead}>
+            <div className={styles.cardHeadLeft}>
+              <span className={`${styles.cardIndex} mono`}>{read.phase}</span>
+              <span className={styles.cardTitle}>
+                {read.phase === 1 ? "Telling — no guidance" : "Coaching — the next number pulses"}
+              </span>
             </div>
-            <div className={`${styles.coverEyebrow} mono`}>
-              Psychometric report
-            </div>
-            <div className={`${styles.coverTitlePrimary} serif`}>Coaching: Telling</div>
-            <div className={`${styles.coverTitleAccent} serif`}>vs Coaching</div>
-            <div className={styles.coverSubtitle}>Workshop exercise report</div>
+            <span className={`${styles.chip} ${read.verdict.startsWith("Stopped") ? styles.chipAmber : styles.chipGreen}`}>
+              <span className={styles.chipDot} />
+              {read.verdict}
+            </span>
           </div>
-
-          <div className={styles.coverWaveWrapper}>
-            <CoverWave width="100%" height="100%" />
-          </div>
-
-          <div className={styles.coverBottom}>
-            <div className={`${styles.coverMeta} mono`}>
-              Prepared for {profile.full_name}
-              <br />
-              {profile.organization && <span>{profile.organization} · </span>}
-              {profile.designation && <span>{profile.designation} · </span>}
-              Completed {formattedDate}
-              <br />
-              By Infopace Management Pvt. Ltd.
-            </div>
-            <div className={`${styles.coverYear} mono`}>{new Date().getFullYear()}</div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 2: OUR PSYCHOMETRIC TOOL SUITE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.closingWaveTopRight}>
-            <div className={styles.closingWaveInner}>
-              <CoverWave width={760} height={480} />
-            </div>
-          </div>
-
-          <div className={styles.suitePageInner}>
-            <div>
-              <div style={{ marginBottom: "12px" }}>
-                <InfopaceLogo height={30} width={70} />
-              </div>
-
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{
-                  fontSize: "11px",
-                  letterSpacing: ".16em",
-                  textTransform: "uppercase",
-                  color: "#1a56db",
-                  fontWeight: 600,
-                  marginBottom: "4px",
-                }}
-              >
-                Company overview
-              </div>
-
-              <h2
-                className={`${styles.pageHeading} serif`}
-                style={{ fontSize: "28px", fontWeight: 700, color: "#061228", marginBottom: "6px" }}
-              >
-                Our Psychometric Tool Suite
-              </h2>
-
-              <p
-                style={{
-                  fontSize: "11px",
-                  color: "#334155",
-                  lineHeight: 1.55,
-                  marginBottom: "8px",
-                  textAlign: "left",
-                }}
-              >
-                Infopace&apos;s psychometric tools help individuals and teams understand how they manage, lead, sell, negotiate and decide. Each tool focuses on one area of workplace behaviour. The suite includes the following nine tools:
-              </p>
-
-              <div
-                className="mono"
-                style={{
-                  fontSize: "9.5px",
-                  letterSpacing: ".14em",
-                  textTransform: "uppercase",
-                  color: "#94a3b8",
-                  fontWeight: 700,
-                  marginBottom: "4px",
-                }}
-              >
-                The suite
-              </div>
-
-              <div className={styles.suiteList}>
-                {TOOL_SUITE.map((tool) => {
-                  const isCurrent = tool.slug === "coaching";
-                  return (
-                    <div
-                      key={tool.slug}
-                      className={`${styles.suiteRow} ${isCurrent ? styles.suiteRowCurrent : ""}`}
-                    >
-                      <div
-                        className={styles.suiteBar}
-                        style={{ backgroundColor: tool.color }}
-                      />
-                      <div className={styles.suiteBody}>
-                        <div className={styles.suiteHeader}>
-                          <span className={styles.suiteName}>{tool.name}</span>
-                          {isCurrent && (
-                            <span className={`${styles.suiteTag} mono`}>This report</span>
-                          )}
-                        </div>
-                        <p className={styles.suiteDesc}>{tool.description}</p>
-                        <div className={styles.suiteMeta}>{tool.meta}</div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* How to read this report box */}
-            <div className={styles.suiteTocBox}>
-              <div className={styles.suiteTocTitle}>How to read this report</div>
-              <div className={styles.suiteTocList}>
-                {tocItems.map((item) => (
-                  <div key={item.title} className={styles.suiteTocItem}>
-                    <span className={styles.suiteTocPage}>
-                      PAGE {String(item.page).padStart(2, "0")}
-                    </span>
-                    <span>{item.title}</span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "8px" }}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 02 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 3: EXECUTIVE SUMMARY ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Executive Summary
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                What This Attempt Shows
-              </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0, lineHeight: 1.4 }}>
-                A single composite read drawn from your own timings, choices and written responses in this attempt.
-              </p>
-            </div>
-
-            <div style={{ display: "flex", gap: "14px", marginBottom: "12px" }}>
-              <div
-                style={{
-                  background: "linear-gradient(135deg, #0D2B52 0%, #1d4ed8 100%)",
-                  borderRadius: "12px",
-                  padding: "16px 20px",
-                  minWidth: "140px",
-                  textAlign: "center",
-                  color: "#ffffff",
-                }}
-              >
-                <div className="mono" style={{ fontSize: "9px", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".1em", opacity: 0.85 }}>
-                  Composite score
-                </div>
-                <div className="mono" style={{ fontSize: "38px", fontWeight: 700, lineHeight: 1.1, marginTop: "2px" }}>
-                  {compositeScore !== null ? compositeScore : "—"}
-                </div>
-                <div style={{ fontSize: "9.5px", opacity: 0.85 }}>out of 100</div>
-              </div>
-
-              <div
-                style={{
-                  flex: 1,
-                  background: "#f8fafc",
-                  border: "1.5px solid #cbd5e1",
-                  borderRadius: "12px",
-                  padding: "14px 18px",
-                }}
-              >
-                <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "3px" }}>
-                  Your archetype
-                </div>
-                <div style={{ fontSize: "17px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>
-                  {archetype.name}
-                </div>
-                <div style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.5 }}>
-                  {archetype.description}
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                background: "linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)",
-                border: "1.5px solid #bfdbfe",
-                borderRadius: "10px",
-                padding: "12px 16px",
-                marginBottom: "12px",
-              }}
-            >
-              <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "4px" }}>
-                The verdict
-              </div>
-              <div style={{ fontSize: "11.5px", color: "#1e3a8a", lineHeight: 1.55 }}>{verdictText}</div>
-            </div>
-
-            <div>
-              <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "6px" }}>
-                Five-dimension checklist
-              </div>
-              <div style={{ display: "flex", flexDirection: "column", gap: "7px" }}>
-                {dimensionScores.map((d) => (
-                  <div
-                    key={d.key}
-                    style={{
-                      display: "flex",
-                      justifyContent: "space-between",
-                      alignItems: "center",
-                      background: "#ffffff",
-                      border: "1px solid #e2e8f0",
-                      borderRadius: "8px",
-                      padding: "8px 14px",
-                    }}
-                  >
-                    <span style={{ fontSize: "12.5px", fontWeight: 600, color: "#0f172a" }}>{d.label}</span>
-                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-                      <span className="mono" style={{ fontSize: "12px", fontWeight: 700, color: "#334155" }}>
-                        {d.score !== null ? `${d.score}/100` : "Not enough data"}
-                      </span>
-                      {d.band && (
-                        <span
-                          className="mono"
-                          style={{
-                            fontSize: "9.5px",
-                            fontWeight: 700,
-                            padding: "2px 9px",
-                            borderRadius: "10px",
-                            ...bandChipStyle(d.band),
-                          }}
-                        >
-                          {d.band}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 03 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 4: THE SCIENCE BEHIND THIS EXERCISE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                How This Exercise Is Built
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                The Science Behind This Exercise
-              </h2>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "12px", fontSize: "12px", color: "#334155", lineHeight: 1.65 }}>
-              <p style={{ margin: 0 }}>
-                This exercise is structured around <strong>Kolb&apos;s Experiential Learning Cycle</strong>, which argues that durable learning comes from
-                moving through four stages rather than from instruction alone. Phase 1 — working the board with no guidance — is your <strong>Concrete Experience</strong>:
-                an unassisted, first-hand encounter with the task. Phase 2, where the next number is shown to you, functions as a form of{" "}
-                <strong>reflecting-in-action</strong>: you experience the task again, but this time with real-time structure shaping how you move through it.
-                The case studies that follow ask you to step back and generalize — Kolb&apos;s <strong>Abstract Conceptualization</strong> stage — by applying
-                the coach-versus-counsel distinction to situations you didn&apos;t just live through. Finally, the development plan in this report is designed
-                to function as your <strong>Active Experimentation</strong>: specific behaviors to try out, not just read about.
-              </p>
-              <p style={{ margin: 0 }}>
-                The comparison between Phase 1 and Phase 2 is read through a second lens: <strong>Self-Determination Theory&apos;s</strong> tension between
-                autonomy and structure. Self-Determination Theory holds that people are motivated by a mix of autonomy (acting on your own terms), competence
-                (feeling capable), and relatedness — and that too little structure can leave competence under-supported, while too much can crowd out
-                autonomy. Your Phase 1 time reflects how you perform when autonomy is maximal and structure is absent; your Phase 2 time reflects what
-                happens when structure — in the form of guidance — is added back in.
-              </p>
-              <p style={{ margin: 0 }}>
-                Neither phase is &quot;better&quot; in the abstract — the exercise simply makes the trade-off visible. How much structure helped you, and how
-                much you already brought on your own, is the real signal this report is built to surface, and it is the thread that connects the number
-                exercise to the case-study judgment calls and the development plan that follow.
-              </p>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 04 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 5: PHASE 1 DEEP-DIVE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Deep-Dive · Phase 1
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Telling — Working Without Guidance
-              </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0 }}>
-                {p1Time} · {p1Found} / 60 found
-              </p>
-            </div>
-
-            <ReportBoardSvg
-              title="Phase 1 path"
-              foundCount={p1Found}
-              pathColor="#0D2B52"
-              width={686}
-              height={330}
-              label={!scoreData.p1Complete ? `${p1Found} / 60 (not completed)` : undefined}
-              labelColor="#dc2626"
-              marginBottom="10px"
-            />
-
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "10px 16px" }}>
-              <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#1e40af", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "4px" }}>
-                What your pace suggests
-              </div>
-              <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.55, margin: 0 }}>
-                {phase1Narrative}
-              </p>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 05 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 6: PHASE 2 DEEP-DIVE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Deep-Dive · Phase 2
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Coaching — Working With Guidance
-              </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0 }}>
-                {p2Time} · {p2Found} / 60 found
-              </p>
-            </div>
-
-            <ReportBoardSvg
-              title="Phase 2 path"
-              foundCount={p2Found}
-              pathColor="#16a34a"
-              width={686}
-              height={330}
-              label={!scoreData.p2Complete ? `${p2Found} / 60 (not completed)` : undefined}
-              labelColor="#dc2626"
-              marginBottom="10px"
-            />
-
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "10px 16px" }}>
-              <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#15803d", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "4px" }}>
-                What your pace suggests
-              </div>
-              <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.55, margin: 0 }}>
-                {phase2Narrative}
-              </p>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 06 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= PAGE 7: YOUR GUIDANCE RESPONSE PROFILE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Part 1 · Synthesis
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Your Guidance Response Profile
-              </h2>
-            </div>
-
-            <div
-              style={{
-                background: "linear-gradient(135deg, #eff6ff 0%, #f8fafc 100%)",
-                border: "1.5px solid #bfdbfe",
-                borderRadius: "10px",
-                padding: "12px 16px",
-                marginBottom: "10px",
-              }}
-            >
-              <p style={{ fontSize: "12px", color: "#1e3a8a", lineHeight: 1.6, margin: 0 }}>{guidanceNarrative}</p>
-            </div>
-
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "10px 16px", marginBottom: "10px" }}>
-              <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "4px" }}>
-                Reading this through Situational Leadership II
-              </div>
-              <p style={{ fontSize: "11.5px", color: "#334155", lineHeight: 1.55, margin: 0 }}>{SLII_MAP[guidance.profile]}</p>
-            </div>
-
-            {hasPaceData && (
-              <PaceChartSvg
-                p1FoundTimes={p1FoundTimes}
-                p2FoundTimes={p2FoundTimes}
-                p1Secs={scoreData.p1Secs}
-                p2Secs={scoreData.p2Secs}
-                p1Complete={scoreData.p1Complete}
-                p2Complete={scoreData.p2Complete}
-                p1Formatted={p1Time}
-                p2Formatted={p2Time}
-                width={686}
-                height={230}
-                style={{ flex: "1 1 auto", minHeight: "180px" }}
-              />
-            )}
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE 07 / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= FLOWING PAGES: JUDGMENT PATTERN & REFLECTION ================= */}
-        {flowPages.map((pageItems, pIdx) => {
-          const currentPageNum = FIXED_BEFORE_FLOW + 1 + pIdx;
-          const formattedPageNum = `PAGE ${String(currentPageNum).padStart(2, "0")} / ${String(
-            totalPages
-          ).padStart(2, "0")}`;
-
-          return (
-            <section key={currentPageNum} className={`report-page ${styles.page}`}>
-              <div
-                className={styles.pageInner}
-                style={{
-                  padding: "36px 54px 30px",
-                  display: "flex",
-                  flexDirection: "column",
-                  height: "100%",
-                  boxSizing: "border-box",
-                }}
-              >
-                {/* Header */}
-                <div className={styles.pageHeader}>
-                  <InfopaceLogo height={28} width={65} />
-                  <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-                </div>
-
-                {/* Content Items on this page */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "14px", marginTop: "12px" }}>
-                  {pageItems.map((item, itemIdx) => {
-                    if (item.type === "judgment-summary") {
-                      return (
-                        <div key="judgment-summary" style={{ marginBottom: "6px" }}>
-                          <div
-                            className={`${styles.eyebrow} mono`}
-                            style={{
-                              fontSize: "9.5px",
-                              color: "#1d4ed8",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              letterSpacing: ".12em",
-                              marginBottom: "3px",
-                            }}
-                          >
-                            Part 2 · Judgment Pattern
-                          </div>
-                          <h2
-                            className="serif"
-                            style={{
-                              fontSize: "22px",
-                              fontWeight: 700,
-                              color: "#0f172a",
-                              marginBottom: "6px",
-                            }}
-                          >
-                            Judgment Pattern Across the Five Case Studies
-                          </h2>
-                          <div
-                            style={{
-                              background: "#f8fafc",
-                              border: "1px solid #e2e8f0",
-                              borderRadius: "8px",
-                              padding: "8px 12px",
-                              fontSize: "11.5px",
-                              color: "#475569",
-                              lineHeight: 1.5,
-                            }}
-                          >
-                            Across the five case studies you chose Coaching {judgment.nCoach} time
-                            {judgment.nCoach === 1 ? "" : "s"}, Counseling {judgment.nCounsel} time
-                            {judgment.nCounsel === 1 ? "" : "s"}, and Both {judgment.nBoth} time
-                            {judgment.nBoth === 1 ? "" : "s"}.{JUDGMENT_TENDENCY_NARRATIVE[judgment.tendency]} None of
-                            these choices are scored as correct or incorrect — the exercise itself has no single
-                            right answer for any case.
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (item.type === "judgment-case-card") {
-                      const c = item.item;
-                      const chipBg = c.choice === "c" ? "#eff6ff" : c.choice === "s" ? "#f0fdf4" : "#faf5ff";
-                      const chipBorder = c.choice === "c" ? "#bfdbfe" : c.choice === "s" ? "#bbf7d0" : "#e9d5ff";
-                      const chipColor = c.choice === "c" ? "#1e40af" : c.choice === "s" ? "#15803d" : "#7e22ce";
-
-                      return (
-                        <div
-                          key={`judgment-case-${c.id}`}
-                          style={{
-                            background: "#ffffff",
-                            border: "1.5px solid #e2e8f0",
-                            borderRadius: "10px",
-                            padding: "12px 18px",
-                            boxShadow: "0 2px 6px rgba(0,0,0,0.02)",
-                          }}
-                        >
-                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "6px" }}>
-                            <div>
-                              <span
-                                className="mono"
-                                style={{ fontSize: "10px", fontWeight: 700, color: "#64748b", textTransform: "uppercase", marginRight: "8px" }}
-                              >
-                                Case {c.id}
-                              </span>
-                              <span style={{ fontSize: "14px", fontWeight: 700, color: "#0f172a" }}>{c.name}</span>
-                            </div>
-                            <span
-                              style={{
-                                background: chipBg,
-                                border: `1px solid ${chipBorder}`,
-                                color: chipColor,
-                                padding: "2px 10px",
-                                borderRadius: "12px",
-                                fontSize: "11px",
-                                fontWeight: 700,
-                              }}
-                            >
-                              {c.label}
-                            </span>
-                          </div>
-                          <div style={{ fontSize: "12px", lineHeight: 1.55, color: "#334155" }}>{item.commentary}</div>
-                        </div>
-                      );
-                    }
-
-                    if (item.type === "learning-header") {
-                      return (
-                        <div key={`learning-hdr-${itemIdx}`} style={{ marginTop: "6px", marginBottom: "4px" }}>
-                          <div
-                            className={`${styles.eyebrow} mono`}
-                            style={{
-                              fontSize: "9.5px",
-                              color: "#1d4ed8",
-                              fontWeight: 700,
-                              textTransform: "uppercase",
-                              letterSpacing: ".12em",
-                              marginBottom: "3px",
-                            }}
-                          >
-                            Part 3 · Reflections
-                          </div>
-                          <h2
-                            className="serif"
-                            style={{
-                              fontSize: "22px",
-                              fontWeight: 700,
-                              color: "#0f172a",
-                              marginBottom: "3px",
-                            }}
-                          >
-                            Your Reflection, Reflected Back
-                          </h2>
-                          <p style={{ fontSize: "11px", color: "#64748b", margin: 0 }}>
-                            The responses below are shown exactly as you wrote them.
-                          </p>
-                        </div>
-                      );
-                    }
-
-                    if (item.type === "learning-section") {
-                      const sec = item.item;
-                      return (
-                        <div
-                          key={`learn-${sec.key}`}
-                          style={{
-                            background: "#ffffff",
-                            border: "1.5px solid #e2e8f0",
-                            borderRadius: "10px",
-                            padding: "14px 18px",
-                            boxShadow: "0 2px 6px rgba(0,0,0,0.02)",
-                          }}
-                        >
-                          <div style={{ marginBottom: "10px" }}>
-                            {sec.step && (
-                              <div
-                                className="mono"
-                                style={{
-                                  fontSize: "9.5px",
-                                  fontWeight: 700,
-                                  color: "#1e40af",
-                                  textTransform: "uppercase",
-                                  letterSpacing: ".08em",
-                                  marginBottom: "2px",
-                                }}
-                              >
-                                {sec.step}
-                              </div>
-                            )}
-                            <div style={{ fontSize: "13.5px", fontWeight: 700, color: "#0f172a" }}>{sec.title}</div>
-                            {sec.prompt && (
-                              <div style={{ fontSize: "11.5px", color: "#64748b", marginTop: "2px" }}>{sec.prompt}</div>
-                            )}
-                          </div>
-
-                          <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
-                            {sec.responses.map((resp, rIdx) => (
-                              <div
-                                key={rIdx}
-                                style={{
-                                  background: "#f8fafc",
-                                  border: "1px solid #f1f5f9",
-                                  borderRadius: "6px",
-                                  padding: "6px 12px",
-                                }}
-                              >
-                                <div
-                                  className="mono"
-                                  style={{
-                                    fontSize: "9px",
-                                    fontWeight: 700,
-                                    color: "#64748b",
-                                    textTransform: "uppercase",
-                                    letterSpacing: ".06em",
-                                    marginBottom: "2px",
-                                  }}
-                                >
-                                  Response {rIdx + 1}
-                                </div>
-                                <div
-                                  style={{
-                                    fontSize: "12px",
-                                    lineHeight: 1.5,
-                                    color: "#1e293b",
-                                    whiteSpace: "pre-wrap",
-                                    wordBreak: "break-word",
-                                  }}
-                                >
-                                  {resp}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    return null;
-                  })}
-                </div>
-
-                {/* Footer */}
-                <div className={styles.pageFooter} style={{ marginTop: "auto", paddingTop: "12px" }}>
-                  <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-                  <div className={`${styles.pageFooterNum} mono`}>{formattedPageNum}</div>
-                </div>
-              </div>
-            </section>
-          );
-        })}
-
-        {/* ================= STRENGTHS & GROWTH EDGE ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Part 4 · Synthesis
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Strengths &amp; Growth Edge
-              </h2>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "14px" }}>
-              <div style={{ background: "#ecfdf5", border: "1.5px solid #bbf7d0", borderRadius: "10px", padding: "14px 18px" }}>
-                <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#15803d", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "6px" }}>
-                  Strength
-                </div>
-                {strengthDim ? (
-                  <>
-                    <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>{strengthDim.label}</div>
-                    <p style={{ fontSize: "12px", color: "#14532d", lineHeight: 1.6, margin: 0 }}>
-                      {buildStrengthText(strengthDim, dimCtx, seed)}
-                    </p>
-                  </>
-                ) : (
-                  <p style={{ fontSize: "12px", color: "#14532d", lineHeight: 1.6, margin: 0 }}>
-                    Not enough data was captured in this attempt to identify a clear strength across the five dimensions.
-                  </p>
-                )}
-              </div>
-
-              <div style={{ background: "#fff7ed", border: "1.5px solid #fed7aa", borderRadius: "10px", padding: "14px 18px" }}>
-                <div className="mono" style={{ fontSize: "9px", fontWeight: 700, color: "#c2410c", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "6px" }}>
-                  Growth edge
-                </div>
-                {growthDim ? (
-                  <>
-                    <div style={{ fontSize: "15px", fontWeight: 700, color: "#0f172a", marginBottom: "4px" }}>{growthDim.label}</div>
-                    <p style={{ fontSize: "12px", color: "#7c2d12", lineHeight: 1.6, margin: 0 }}>
-                      {buildGrowthText(growthDim, dimCtx, seed)}
-                    </p>
-                  </>
-                ) : (
-                  <p style={{ fontSize: "12px", color: "#7c2d12", lineHeight: 1.6, margin: 0 }}>
-                    There&apos;s only one reliable signal in this attempt, so a distinct growth edge can&apos;t be isolated
-                    yet — a fuller attempt would make this clearer.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE {String(strengthsPageNum).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= DO'S AND DON'TS ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Part 5 · Synthesis
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Do&apos;s and Don&apos;ts
-              </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0 }}>
-                Drawn directly from your guidance-response profile and your judgment pattern in this attempt.
-              </p>
-            </div>
-
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px" }}>
-              <div style={{ background: "#ecfdf5", border: "1.5px solid #bbf7d0", borderRadius: "10px", padding: "14px 18px" }}>
-                <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#15803d", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "8px" }}>
-                  Do
-                </div>
-                <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "9px" }}>
-                  {dosDonts.dos.map((d, idx) => (
-                    <li key={idx} style={{ fontSize: "12px", color: "#14532d", lineHeight: 1.55 }}>
-                      {d}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-
-              <div style={{ background: "#fef2f2", border: "1.5px solid #fecaca", borderRadius: "10px", padding: "14px 18px" }}>
-                <div className="mono" style={{ fontSize: "9.5px", fontWeight: 700, color: "#b91c1c", textTransform: "uppercase", letterSpacing: ".1em", marginBottom: "8px" }}>
-                  Don&apos;t
-                </div>
-                <ul style={{ margin: 0, paddingLeft: "18px", display: "flex", flexDirection: "column", gap: "9px" }}>
-                  {dosDonts.donts.map((d, idx) => (
-                    <li key={idx} style={{ fontSize: "12px", color: "#7f1d1d", lineHeight: 1.55 }}>
-                      {d}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE {String(dosDontsPageNum).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* ================= YOUR DEVELOPMENT PLAN ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
-            </div>
-
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Part 6 · Action
-              </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                Your Development Plan
-              </h2>
-              <p style={{ fontSize: "10.5px", color: "#64748b", margin: 0 }}>{devPlanIntro}</p>
-            </div>
-
-            <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-              {developmentActions.map((a, idx) => (
-                <div key={idx} style={{ background: "#ffffff", border: "1.5px solid #e2e8f0", borderRadius: "10px", padding: "12px 16px" }}>
-                  <div style={{ display: "flex", gap: "10px", alignItems: "flex-start", marginBottom: "6px" }}>
-                    <div
-                      className="mono"
-                      style={{
-                        background: "#0D2B52",
-                        color: "#ffffff",
-                        width: "20px",
-                        height: "20px",
-                        borderRadius: "50%",
-                        display: "flex",
-                        alignItems: "center",
-                        justifyContent: "center",
-                        fontSize: "11px",
-                        fontWeight: 700,
-                        flexShrink: 0,
-                      }}
-                    >
-                      {idx + 1}
-                    </div>
-                    <div style={{ fontSize: "13px", fontWeight: 700, color: "#0f172a", lineHeight: 1.4 }}>{a.action}</div>
-                  </div>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "4px", paddingLeft: "30px" }}>
-                    <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
-                      <strong style={{ color: "#1e40af" }}>Why it matters: </strong>
-                      {renderWhy(a.why, developmentPlanLabel, developmentScore, idx === 0 ? crossRefSuffix : "")}
-                    </div>
-                    <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
-                      <strong style={{ color: "#15803d" }}>How you&apos;ll know it&apos;s working: </strong>
-                      {a.how}
-                    </div>
-                    <div style={{ fontSize: "11px", color: "#334155", lineHeight: 1.5 }}>
-                      <strong style={{ color: "#b45309" }}>Likely obstacle: </strong>
-                      {a.obstacle}
-                    </div>
-                  </div>
+          <div className={styles.cardBody}>
+            <div className={`${styles.tiles} ${styles.tiles4}`} style={{ marginBottom: "10px" }}>
+              {read.stats.map((s) => (
+                <div className={styles.tile} key={s.label}>
+                  <span className={`${styles.tileLabel} mono`}>{s.label}</span>
+                  <span className={`${styles.tileValueSm} mono`}>{s.value}</span>
+                  <span className={styles.tileNote}>{s.note}</span>
                 </div>
               ))}
             </div>
+            <p className={styles.body}>{read.detail}</p>
+          </div>
+        </div>
+      ),
+    });
+  }
 
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE {String(devPlanPageNum).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
+  if (hasPaceData) {
+    items.push({
+      kind: "flow",
+      id: "pace-chart",
+      node: (
+        <div className={styles.chartFrame}>
+          <div className={`${styles.panelLabel}`} style={{ marginBottom: "2px" }}>
+            Time to each find, both runs overlaid
+          </div>
+          <PaceChartSvg
+            p1FoundTimes={p1FoundTimes}
+            p2FoundTimes={p2FoundTimes}
+            p1Secs={scoreData.p1Secs}
+            p2Secs={scoreData.p2Secs}
+            p1Complete={scoreData.p1Complete}
+            p2Complete={scoreData.p2Complete}
+            p1Formatted={scoreData.p1Formatted}
+            p2Formatted={scoreData.p2Formatted}
+            width={660}
+            height={210}
+          />
+        </div>
+      ),
+    });
+  }
+
+  items.push({
+    kind: "flow",
+    id: "transfer",
+    node: (
+      <div className={`${styles.callout} ${styles.calloutInfo}`}>
+        <div className={styles.calloutLabel}>What the difference is worth</div>
+        <div style={{ fontSize: "14px", fontWeight: 700, color: "#0b1b33", lineHeight: 1.35, marginBottom: "6px" }}>
+          {model.transferRead.claim}
+        </div>
+        <div className={styles.calloutText}>{model.transferRead.detail}</div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "runs-board",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>How far each run got</div>
+          <p className={styles.bodyTight} style={{ marginTop: "5px", marginBottom: "9px" }}>
+            The same sixty positions in both runs. Filled circles were reached; the dotted line traces the route
+            taken through them.
+          </p>
+          <div className={`${styles.split} ${styles.split2}`}>
+            <div className={styles.panel}>
+              <div className={styles.panelLabel}>
+                Run 1 · Telling — {p1Found}/60
+              </div>
+              <BoardProgressSvg found={p1Found} accent="#64748b" />
+            </div>
+            <div className={styles.panel}>
+              <div className={styles.panelLabel}>
+                Run 2 · Coaching — {p2Found}/60
+              </div>
+              <BoardProgressSvg found={p2Found} accent="#1a56db" />
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "runs-method",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>How to read the four numbers above</div>
+          <div style={{ marginTop: "9px" }} className={styles.kvGrid}>
+            <span className={styles.kvKey}>Result</span>
+            <span className={styles.kvVal}>
+              The finishing time, or how far the run got before the shared fifteen-minute clock expired. A run that
+              did not finish has no time, and no time means no comparison.
+            </span>
+            <span className={styles.kvKey}>Avg find-to-find</span>
+            <span className={styles.kvVal}>
+              Mean seconds between consecutive finds. In Run 1 this is mostly search cost; in Run 2, with the next
+              number pulsing, it is close to pure reaction and movement.
+            </span>
+            <span className={styles.kvKey}>First find</span>
+            <span className={styles.kvVal}>
+              Time to the number 1. This is orientation rather than performance — how long it took to take in a board
+              that had not been seen before.
+            </span>
+            <span className={styles.kvKey}>Rhythm</span>
+            <span className={styles.kvVal}>
+              Whether the intervals shortened, lengthened or held steady, plus their scatter. Speeding up usually
+              means a scanning method was found partway through; slowing usually means fatigue.
+            </span>
+            <span className={styles.kvKey}>Faster or the same</span>
+            <span className={styles.kvVal}>
+              Two times count as different only when they differ by more than ten per cent of Run 1, or ten seconds,
+              whichever is larger. Inside that band the runs are reported as comparable rather than one being called
+              the winner on noise.
+            </span>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 05 The five decisions --------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "decisions-head",
+    startsPage: true,
+    sectionId: "decisions",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 05"
+        title="The five decisions"
+        standfirst="Five situations, each asking the same question: does this call for building capability, addressing a problem, or both? None of them has a correct answer. What is examined here is the reasoning."
+      />
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "decisions-overview",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div style={{ fontSize: "14px", fontWeight: 700, color: "#0b1b33", lineHeight: 1.35 }}>
+            {model.decisionRead.claim}
+          </div>
+          <p className={styles.body} style={{ marginTop: "6px" }}>
+            {model.decisionRead.detail}
+          </p>
+
+          {/* A compact count row rather than three stat tiles: the tiles cost
+              about 60px of height, which was the difference between the first
+              case fitting on this page and being pushed to the next. */}
+          <div className={styles.countRow}>
+            {[
+              { label: "Coaching", n: judgment.nCoach, note: "build capability", on: judgment.nCoach >= 3 },
+              { label: "Counseling", n: judgment.nCounsel, note: "address an issue", on: judgment.nCounsel >= 3 },
+              { label: "Both", n: judgment.nBoth, note: "held together", on: judgment.nBoth >= 2 },
+            ].map((x) => (
+              <span key={x.label} className={`${styles.countChip} ${x.on ? styles.countChipOn : ""}`}>
+                <span className={`${styles.countNum} mono`}>{x.n}</span>
+                <span className={styles.countLabel}>{x.label}</span>
+                <span className={styles.countNote}>{x.note}</span>
+              </span>
+            ))}
+          </div>
+
+          {model.decisionRead.flags.length > 0 && (
+            <div className={`${styles.callout} ${styles.calloutWarn}`} style={{ marginTop: "10px" }}>
+              <div className={styles.calloutLabel}>Worth re-checking</div>
+              <ul className={styles.bullets}>
+                {model.decisionRead.flags.map((f, i) => (
+                  <li className={styles.bullet} key={i}>
+                    <span className={`${styles.bulletMark} ${styles.bulletMarkWarn}`} />
+                    <span className={styles.calloutText}>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      </div>
+    ),
+  });
+
+  // A case card measures about 760px, so one never shares the opening page
+  // with the part heading. Rather than leave that page a third full, it
+  // carries the map of all five cases and the key to how each is assessed --
+  // both of which belong before the detail rather than after it.
+  items.push({
+    kind: "flow",
+    id: "decisions-glance",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>The five situations at a glance</div>
+          <div className={styles.glanceHead}>
+            <span>Case</span>
+            <span>What the situation is</span>
+            <span>Your call</span>
+          </div>
+          {caseItems.map((c, i) => (
+            <div className={styles.glanceRow} key={c.id}>
+              <span>
+                <span className={`${styles.glanceNum} mono`}>{c.id}</span>
+                <span className={styles.glanceName}>{c.name}</span>
+              </span>
+              <span className={styles.glanceWhat}>{caseAngle(c.id)}</span>
+              <span className={`${styles.chip} ${choiceChipClass(c.choice)}`} style={{ justifySelf: "end" }}>
+                <span className={styles.chipDot} />
+                {c.label}
+              </span>
+              {caseEvaluations[i].evaluable ? null : (
+                <span className={styles.glanceFlag}>Written reasoning could not be read for this case</span>
+              )}
+            </div>
+          ))}
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "decisions-key",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>How each case on the following pages is assessed</div>
+          <p className={styles.bodyTight} style={{ marginTop: "5px", marginBottom: "9px" }}>
+            Each scenario turns on three considerations. Your justification is checked against them one by one, and
+            the marks mean exactly this and nothing more:
+          </p>
+          <div className={`${styles.split} ${styles.split3}`}>
+            <div className={styles.panel}>
+              <span className={`${styles.checkStatus} ${styles.statusYes} mono`}>Covered</span>
+              <div className={styles.bodyTight} style={{ marginTop: "7px" }}>
+                The consideration is engaged with somewhere in what you wrote, and the matching words are quoted back
+                so you can check the call.
+              </div>
+            </div>
+            <div className={styles.panel}>
+              <span className={`${styles.checkStatus} ${styles.statusPartial} mono`}>Partial</span>
+              <div className={styles.bodyTight} style={{ marginTop: "7px" }}>
+                One half of a two-sided consideration appears and the other does not — most often a strength named
+                without its impact, or the reverse.
+              </div>
+            </div>
+            <div className={styles.panel}>
+              <span className={`${styles.checkStatus} ${styles.statusNo} mono`}>Missing</span>
+              <div className={styles.bodyTight} style={{ marginTop: "7px" }}>
+                Nothing in the response touches it. This is not a wrong answer — it is a part of the situation the
+                reasoning did not reach.
               </div>
             </div>
           </div>
-        </section>
-
-        {/* ================= A NOTE ON THIS REPORT'S LIMITS ================= */}
-        <section className={`report-page ${styles.page}`}>
-          <div className={styles.pageInner}>
-            <div className={styles.pageHeader}>
-              <InfopaceLogo height={26} width={62} />
-              <div className={styles.pageHeaderTitle}>Coaching: Telling vs Coaching</div>
+          <div className={`${styles.callout} ${styles.calloutWarn}`} style={{ marginTop: "10px" }}>
+            <div className={styles.calloutLabel}>What is never assessed</div>
+            <div className={styles.calloutText}>
+              Whether Coaching, Counseling or Both was the right letter. None of the five cases has a correct answer,
+              and the marks above say nothing about the choice itself — only about what the reasoning for it covered.
             </div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
 
-            <div style={{ margin: "10px 0 8px" }}>
-              <div
-                className={`${styles.eyebrow} mono`}
-                style={{ fontSize: "9px", color: "#1d4ed8", fontWeight: 700, textTransform: "uppercase", letterSpacing: ".12em", marginBottom: "2px" }}
-              >
-                Honesty Note
+  // One card per case, indivisible. Splitting a case across a page boundary
+  // put the scenario and the response on one page and the assessment of it
+  // on the next, under a "continued" strip -- which left the first page half
+  // empty and separated the evidence from the judgement on it.
+  caseItems.forEach((c, idx) => {
+    const ev = caseEvaluations[idx];
+
+    items.push({
+      kind: "flow",
+      id: `case-${c.id}`,
+      node: (
+        <div className={styles.card}>
+          <div className={styles.cardHead}>
+            <div className={styles.cardHeadLeft}>
+              <span className={`${styles.cardIndex} mono`}>{c.id}</span>
+              <span>
+                <span className={styles.cardTitle}>{c.name}</span>
+                <div className={styles.cardSub}>{caseAngle(c.id)}</div>
+              </span>
+            </div>
+            <span className={`${styles.chip} ${choiceChipClass(c.choice)}`}>
+              <span className={styles.chipDot} />
+              {c.label}
+            </span>
+          </div>
+
+          <div className={styles.cardBody}>
+            <p className={styles.bodyTight} style={{ color: "#64748b" }}>
+              {c.text}
+            </p>
+
+            <div className={styles.rule} />
+
+            <div className={styles.quoteLabel}>Your justification, as written</div>
+            {c.justification.trim() ? (
+              <p className={styles.quote}>{c.justification.trim()}</p>
+            ) : (
+              <p className={styles.quoteEmpty}>No justification was recorded for this case.</p>
+            )}
+
+            {!ev.evaluable && ev.evaluabilityNote && (
+              <div className={`${styles.callout} ${styles.calloutWarn}`} style={{ marginTop: "10px" }}>
+                <div className={styles.calloutLabel}>Why this cannot be evaluated</div>
+                <div className={styles.calloutText}>{ev.evaluabilityNote}</div>
               </div>
-              <h2 className="serif" style={{ fontSize: "22px", fontWeight: 700, color: "#0f172a", marginBottom: "2px" }}>
-                A Note on This Report&apos;s Limits
-              </h2>
-            </div>
+            )}
 
-            <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: "10px", padding: "16px 20px" }}>
-              <p style={{ fontSize: "12px", color: "#334155", lineHeight: 1.65, margin: 0 }}>
-                Everything in this report is based on a single attempt at a roughly 15-minute exercise. The patterns
-                described here — your pace, your guidance response, your case-study choices, your written reflections
-                — are directional signals worth discussing with a coach or manager, not a definitive psychological
-                diagnosis. A single attempt can be affected by distraction, time pressure, unfamiliarity with the
-                interface, or simply having an off day, and none of those factors can be separated out from the
-                numbers alone. Treat this report as a conversation starter, not a verdict.
+            {ev.evaluable && (
+              <p className={styles.body} style={{ marginTop: "9px" }}>
+                {ev.reasoningAnalysis}
               </p>
-            </div>
+            )}
 
-            <div className={styles.pageFooter}>
-              <div>©{new Date().getFullYear()} Infopace Management Pvt. Ltd. All Rights Reserved.</div>
-              <div className={`${styles.pageFooterNum} mono`}>
-                PAGE {String(limitsPageNum).padStart(2, "0")} / {String(totalPages).padStart(2, "0")}
+            {ev.evaluable && ev.criteria.length > 0 && (
+              <div className={styles.panel} style={{ marginTop: "10px", background: "#fbfcfe" }}>
+                <div className={styles.panelLabel}>
+                  What this scenario turns on — {ev.criteria.filter((x) => x.status === "addressed").length} of{" "}
+                  {ev.criteria.length} addressed
+                </div>
+                {ev.criteria.map((crit) => (
+                  <div className={styles.checkRow} key={crit.id}>
+                    <span>
+                      <div className={styles.checkQ}>{crit.question}</div>
+                      <div className={styles.checkNote}>
+                        {crit.status === "addressed" ? crit.note : crit.whyMatters}
+                      </div>
+                    </span>
+                    <span className={`${styles.checkStatus} ${statusClass(crit.status)} mono`}>
+                      {crit.status === "addressed" ? "Covered" : crit.status === "partial" ? "Partial" : "Missing"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className={`${styles.split} ${styles.split2}`} style={{ marginTop: "10px" }}>
+              <div className={`${styles.callout} ${styles.calloutInfo}`}>
+                <div className={styles.calloutLabel}>Assessment</div>
+                <div className={styles.calloutText}>{ev.verdict}</div>
+                <div className={styles.calloutLabel} style={{ marginTop: "8px" }}>
+                  Carry forward
+                </div>
+                <div className={styles.calloutText}>{ev.takeaway}</div>
+              </div>
+              <div className={styles.callout}>
+                <div className={styles.calloutLabel}>One way it could sound — illustrative, not your words</div>
+                <div className={styles.calloutText} style={{ fontStyle: "italic" }}>
+                  {ev.betterApproach}
+                </div>
               </div>
             </div>
           </div>
-        </section>
+        </div>
+      ),
+    });
+  });
 
-        {/* ================= CLOSING PAGES ================= */}
-        <DisclaimerPage
-          pageNumber={disclaimerPageNum}
-          totalPages={totalPages}
-          toolName="Coaching: Telling vs Coaching"
+  // --- 06 Reflection ------------------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "reflection-head",
+    startsPage: true,
+    sectionId: "reflection",
+    keepWithNext: true,
+    node: (
+      <div>
+        <SectionHead
+          part="Part 06"
+          title="Your reflection"
+          standfirst="Every response exactly as you wrote it, with what it points to and what a more usable version would name."
         />
+        <div className={`${styles.callout} ${styles.calloutInfo}`}>
+          <div className={styles.calloutLabel}>Summary</div>
+          <div style={{ fontSize: "12.5px", fontWeight: 700, color: "#1e3a6b", marginBottom: "4px" }}>
+            {model.reflectionRead.claim}
+          </div>
+          <div className={styles.calloutText}>{model.reflectionRead.detail}</div>
+        </div>
+      </div>
+    ),
+  });
 
-        <AboutInfopacePage
-          pageNumber={aboutPageNum}
-          totalPages={totalPages}
-          toolName="Coaching: Telling vs Coaching"
-        />
+  learningItems.forEach((sec, idx) => {
+    const ev = reflectionEvaluations[idx];
+    const filled = sec.responses.filter((r) => r.trim());
 
-        <ThankYouPage
-          pageNumber={thankYouPageNum}
-          totalPages={totalPages}
-          toolName="Coaching: Telling vs Coaching"
+    items.push({
+      kind: "flow",
+      id: `reflection-${sec.key}`,
+      node: (
+        <div className={styles.card}>
+          <div className={styles.cardHead}>
+            <div className={styles.cardHeadLeft}>
+              <span className={`${styles.cardIndex} mono`}>{idx + 1}</span>
+              <span className={styles.cardTitle}>{sec.title}</span>
+            </div>
+            <span
+              className={`${styles.chip} ${
+                !ev.evaluable
+                  ? styles.chipAmber
+                  : ev.specificity === "specific"
+                  ? styles.chipGreen
+                  : ev.specificity === "mixed"
+                  ? styles.chipBlue
+                  : styles.chipSlate
+              }`}
+            >
+              <span className={styles.chipDot} />
+              {!ev.evaluable ? "Not evaluable" : ev.specificity === "specific" ? "Actionable" : ev.specificity === "mixed" ? "Part actionable" : "General"}
+            </span>
+          </div>
+
+          <div className={styles.cardBody}>
+            {filled.length === 0 ? (
+              <p className={styles.quoteEmpty}>No responses were recorded in this section.</p>
+            ) : (
+              <div className={styles.stack8}>
+                {filled.map((r, i) => (
+                  <div key={i} style={{ display: "grid", gridTemplateColumns: "16px 1fr", columnGap: "9px" }}>
+                    <span className={`${styles.tocPart} mono`} style={{ marginTop: "2px" }}>
+                      {String(i + 1).padStart(2, "0")}
+                    </span>
+                    <p className={styles.quote}>{r.trim()}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {ev.evaluable ? (
+              <>
+                <div className={styles.rule} />
+                <div className={styles.kvGrid}>
+                  <span className={styles.kvKey}>What it points to</span>
+                  <span className={styles.kvVal}>{ev.interpretation}</span>
+                  <span className={styles.kvKey}>How usable it is</span>
+                  <span className={styles.kvVal}>{ev.specificityNote}</span>
+                </div>
+                <div className={`${styles.callout} ${styles.calloutGood}`} style={{ marginTop: "9px" }}>
+                  <div className={styles.calloutLabel}>Next step</div>
+                  <div className={styles.calloutText}>{ev.recommendation}</div>
+                </div>
+              </>
+            ) : (
+              <div className={`${styles.callout} ${styles.calloutWarn}`} style={{ marginTop: "10px" }}>
+                <div className={styles.calloutLabel}>Why this cannot be evaluated</div>
+                <div className={styles.calloutText}>{ev.evaluabilityNote}</div>
+              </div>
+            )}
+          </div>
+        </div>
+      ),
+    });
+  });
+
+  items.push({
+    kind: "flow",
+    id: "reflection-legend",
+    // Compressed to a single row: at panel height this legend cost enough
+    // of the opening page that the first section card no longer fitted
+    // beneath it, which is what left this Part's middle page half empty.
+    node: (
+      <div className={styles.legendRow}>
+        <span className={`${styles.eyebrow} mono`}>Section labels</span>
+        {[
+          { cls: styles.chipGreen, name: "Actionable", text: "every response names a behaviour someone else could notice" },
+          { cls: styles.chipBlue, name: "Part actionable", text: "some concrete, some still at the level of intention" },
+          { cls: styles.chipSlate, name: "General", text: "a direction rather than a step" },
+        ].map((x) => (
+          <span className={styles.legendItem} key={x.name}>
+            <span className={`${styles.chip} ${x.cls}`}>
+              <span className={styles.chipDot} />
+              {x.name}
+            </span>
+            <span className={styles.legendText}>{x.text}</span>
+          </span>
+        ))}
+      </div>
+    ),
+  });
+
+  // --- 07 Strengths and growth -------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "strengths-head",
+    startsPage: true,
+    sectionId: "strengths",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 07"
+        title="Strengths and growth edges"
+        standfirst="Only what this attempt can support. A strength with no evidence behind it is flattery, and a growth edge with no cost attached is a complaint."
+      />
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "strengths-body",
+    node: (
+      <div className={`${styles.split} ${styles.split2}`}>
+        <div className={styles.ddCol}>
+          <div className={`${styles.ddHead} ${styles.ddHeadDo}`}>Supported by this attempt</div>
+          <div className={styles.ddList}>
+            {model.strengths.length === 0 ? (
+              <div className={styles.ddItem}>
+                Nothing in this attempt reaches the bar for a confirmed strength. That is a statement about the data
+                captured, not about you — a completed pair of runs with original written reasoning would almost
+                certainly change it.
+              </div>
+            ) : (
+              model.strengths.map((s, i) => (
+                <div className={styles.ddItem} key={i}>
+                  <strong>{s.title}.</strong> {s.evidence}
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+
+        <div className={styles.ddCol}>
+          <div className={`${styles.ddHead} ${styles.ddHeadDont}`}>Where the attempt falls short</div>
+          <div className={styles.ddList}>
+            {model.growth.length === 0 ? (
+              <div className={styles.ddItem}>
+                No growth edge stands out from the others in this attempt — every input was captured and every reading
+                landed in a similar range.
+              </div>
+            ) : (
+              model.growth.map((g, i) => (
+                <div className={styles.ddItem} key={i}>
+                  <strong>{g.title}.</strong> {g.evidence}
+                  <div style={{ marginTop: "3px", color: "#8b2f2f" }}>Why it costs you: {g.cost}</div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "strengths-evidence",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>Where each line above comes from</div>
+          <div style={{ marginTop: "9px" }} className={styles.kvGrid}>
+            <span className={styles.kvKey}>Run timings</span>
+            <span className={styles.kvVal}>
+              Phase 1 {scoreData.p1Complete ? scoreData.p1Formatted : `stopped at ${p1Found}/60`} and Phase 2{" "}
+              {scoreData.p2Complete ? scoreData.p2Formatted : `stopped at ${p2Found}/60`}, with the interval between
+              every consecutive find recorded.
+            </span>
+            <span className={styles.kvKey}>Written reasoning</span>
+            <span className={styles.kvVal}>
+              {caseEvaluations.filter((e) => e.evaluable).length} of 5 justifications readable, each assessed against
+              three scenario-specific considerations.
+            </span>
+            <span className={styles.kvKey}>Reflection</span>
+            <span className={styles.kvVal}>
+              {reflectionEvaluations.filter((e) => e.evaluable).length} of {reflectionEvaluations.length} sections
+              readable, each judged on whether it names a behaviour or states an intention.
+            </span>
+          </div>
+
+          <div className={`${styles.callout} ${styles.calloutInfo}`} style={{ marginTop: "11px" }}>
+            <div className={styles.calloutLabel}>What would change this read</div>
+            <div className={styles.calloutText}>
+              A second attempt with both runs completed and original written reasoning would move several of these
+              lines. A strength that survives two sittings is worth more than one drawn from a single fifteen minutes,
+              and a growth edge that disappears on the second attempt was a circumstance, not a pattern.
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "strengths-use",
+    node: (
+      <div className={`${styles.split} ${styles.split2}`}>
+        <div className={`${styles.callout} ${styles.calloutGood}`}>
+          <div className={styles.calloutLabel}>Using the left column</div>
+          <div className={styles.calloutText}>
+            Treat each line as a claim with a receipt attached, not as praise. The useful question is whether the
+            same claim would survive a second attempt — a strength that appears once is a good day, and a strength
+            that appears twice is a pattern you can rely on in front of other people.
+          </div>
+        </div>
+        <div className={`${styles.callout} ${styles.calloutWarn}`}>
+          <div className={styles.calloutLabel}>Using the right column</div>
+          <div className={styles.calloutText}>
+            Work on one of them, not all of them. Each line names a cost rather than a fault, and the costs are not
+            equal: pick the one whose cost you recognise from real situations, and leave the rest until that one has
+            actually moved.
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 08 Do's and don'ts -------------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "dosdonts-head",
+    startsPage: true,
+    sectionId: "dosdonts",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 08"
+        title="Do&rsquo;s and don&rsquo;ts"
+        standfirst="Drawn from the pattern in your own five decisions and two runs — not from general coaching advice that would be true of anyone."
+      />
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "dosdonts-body",
+    node: (
+      <div className={`${styles.split} ${styles.split2}`}>
+        <div className={styles.ddCol}>
+          <div className={`${styles.ddHead} ${styles.ddHeadDo}`}>Do</div>
+          <div className={styles.ddList}>
+            {model.dos.map((d, i) => (
+              <div className={styles.ddItem} key={i}>
+                <strong>{d.lead}</strong> {d.rest}
+              </div>
+            ))}
+          </div>
+        </div>
+        <div className={styles.ddCol}>
+          <div className={`${styles.ddHead} ${styles.ddHeadDont}`}>Don&rsquo;t</div>
+          <div className={styles.ddList}>
+            {model.donts.map((d, i) => (
+              <div className={styles.ddItem} key={i}>
+                <strong>{d.lead}</strong> {d.rest}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "dosdonts-signals",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>Reading the signal in the moment</div>
+          <p className={styles.bodyTight} style={{ marginTop: "5px", marginBottom: "4px" }}>
+            The hard part is never the definition; it is telling which one you are in while someone is standing in
+            front of you. These are the three signals that decide it.
+          </p>
+
+          {[
+            {
+              signal: "They can do it, and know it",
+              mode: "Coach",
+              open: "What is your plan, and where do you want me involved?",
+            },
+            {
+              signal: "They can do it, and doubt it",
+              mode: "Coach with evidence",
+              open: "Here is what you have already done that says otherwise. What is the worry underneath?",
+            },
+            {
+              signal: "Something is happening that cannot continue",
+              mode: "Counsel",
+              open: "Here is what I have seen, here is the standard, and here is when we review it.",
+            },
+          ].map((row) => (
+            <div
+              key={row.mode}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "186px 128px 1fr",
+                columnGap: "14px",
+                alignItems: "start",
+                padding: "9px 0",
+                borderTop: "1px solid #eef2f8",
+              }}
+            >
+              <span className={styles.checkQ}>{row.signal}</span>
+              <span className={`${styles.chip} ${styles.chipBlue}`} style={{ justifySelf: "start" }}>
+                {row.mode}
+              </span>
+              <span className={styles.bodyTight} style={{ fontStyle: "italic" }}>
+                &ldquo;{row.open}&rdquo;
+              </span>
+            </div>
+          ))}
+
+          <div className={`${styles.callout} ${styles.calloutWarn}`} style={{ marginTop: "11px" }}>
+            <div className={styles.calloutLabel}>The row that catches most managers</div>
+            <div className={styles.calloutText}>
+              The second. Competence and confidence come apart constantly, and the instinct is to treat lost confidence
+              as a gap in ability &mdash; which is the fastest way to confirm the fear.
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 09 Ninety days -----------------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "plan-head",
+    startsPage: true,
+    sectionId: "plan",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 09"
+        title="The next ninety days"
+        standfirst="Three moves, in order. Each one carries a test, because an action without a test for whether it happened is an intention."
+      />
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "plan-body",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          {model.plan.map((step, i) => (
+            <div className={styles.planRow} key={step.when}>
+              <span className={`${styles.planWhen} ${i === 1 ? styles.planWhen2 : i === 2 ? styles.planWhen3 : ""} mono`}>
+                {step.when}
+              </span>
+              <span>
+                <div className={styles.planTitle}>{step.title}</div>
+                <div className={styles.planBody}>{step.body}</div>
+                <div className={`${styles.planProof} mono`}>{step.proof}</div>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "plan-track",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>What to write down as you go</div>
+          <p className={styles.bodyTight} style={{ marginTop: "5px", marginBottom: "9px" }}>
+            Three lines, kept anywhere you will see them again. The plan above fails in exactly one way &mdash; nothing
+            gets recorded, so in ninety days there is nothing to compare against.
+          </p>
+          <ul className={styles.bullets}>
+            {[
+              "The date, the person, and which mode you chose before the conversation started.",
+              "The sentence you actually opened with, written down afterwards in the words you used.",
+              "What happened next: what they did differently, or that nothing changed.",
+            ].map((line, i) => (
+              <li className={styles.bullet} key={i}>
+                <span className={styles.bulletMark} />
+                <span className={styles.body}>{line}</span>
+              </li>
+            ))}
+          </ul>
+
+          <div className={`${styles.callout} ${styles.calloutGood}`} style={{ marginTop: "11px" }}>
+            <div className={styles.calloutLabel}>Cadence</div>
+            <div className={styles.calloutText}>
+              Once a fortnight is enough; once a quarter is not. The interval matters more than the detail, because the
+              point of the record is noticing a pattern across entries rather than the quality of any single one.
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 10 Discussion guide ------------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "discussion-head",
+    startsPage: true,
+    sectionId: "discussion",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 10"
+        title="Discussion guide"
+        standfirst="For whoever debriefs this with you. Each question is built from something specific in this attempt, so none of them can be answered in general terms."
+      />
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "discussion-body",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          {model.discussion.map((d, i) => (
+            <div
+              key={i}
+              style={{
+                display: "grid",
+                gridTemplateColumns: "22px 1fr",
+                columnGap: "11px",
+                padding: "9px 0",
+                borderTop: i === 0 ? "none" : "1px solid #eef2f8",
+              }}
+            >
+              <span className={`${styles.findingNum} mono`}>{i + 1}</span>
+              <span>
+                <div style={{ fontSize: "12px", fontWeight: 700, color: "#0b1b33", lineHeight: 1.42 }}>
+                  &ldquo;{d.question}&rdquo;
+                </div>
+                <div className={styles.bodyTight} style={{ marginTop: "3px", color: "#64748b" }}>
+                  {d.why}
+                </div>
+              </span>
+            </div>
+          ))}
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "discussion-howto",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>Running the debrief &mdash; about twenty minutes</div>
+          {[
+            {
+              when: "0-5 min",
+              title: "Start with the experience, not the scores",
+              body: "Ask what the two runs felt like before showing any number. Once a score is on the table, the conversation becomes about the score.",
+            },
+            {
+              when: "5-15 min",
+              title: "Work through two of the five questions above",
+              body: "Two answered properly beats five answered quickly. Pick the ones that name something specific from this attempt.",
+            },
+            {
+              when: "15-20 min",
+              title: "Close on one commitment with a date",
+              body: "The session has worked if it ends with one named person, one named behaviour and one date, not with agreement that the distinction matters.",
+            },
+          ].map((step, i) => (
+            <div className={styles.planRow} key={step.when}>
+              <span className={`${styles.planWhen} ${i === 1 ? styles.planWhen2 : i === 2 ? styles.planWhen3 : ""} mono`}>
+                {step.when}
+              </span>
+              <span>
+                <div className={styles.planTitle}>{step.title}</div>
+                <div className={styles.planBody}>{step.body}</div>
+              </span>
+            </div>
+          ))}
+
+          <div className={`${styles.callout} ${styles.calloutWarn}`} style={{ marginTop: "10px" }}>
+            <div className={styles.calloutLabel}>One thing to avoid</div>
+            <div className={styles.calloutText}>
+              Do not defend the instrument. If the participant disputes a reading, ask what they would have expected
+              and why &mdash; that answer is usually better data than the reading being disputed.
+            </div>
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- 11 Limits ----------------------------------------------------------
+  items.push({
+    kind: "flow",
+    id: "limits-head",
+    startsPage: true,
+    sectionId: "limits",
+    keepWithNext: true,
+    node: (
+      <SectionHead
+        part="Part 11"
+        title="What this report cannot tell you"
+        standfirst="Stated plainly, because a report that only lists what it can see invites more weight than it can carry."
+      />
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "limits-body",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <ul className={styles.bullets}>
+            {model.limits.map((l, i) => (
+              <li className={styles.bullet} key={i} style={{ marginBottom: "4px" }}>
+                <span className={styles.bulletMark} />
+                <span className={styles.body}>{l}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "limits-purpose",
+    node: (
+      <div className={`${styles.split} ${styles.split2}`}>
+        <div className={`${styles.callout} ${styles.calloutGood}`}>
+          <div className={styles.calloutLabel}>What this report is for</div>
+          <div className={styles.calloutText}>
+            A record of one attempt, specific enough to argue with. Its value is in the detail &mdash; the times, the
+            considerations raised and missed, the reflections in your own words &mdash; not in any single score. Read
+            it once now, and once again before the next attempt.
+          </div>
+        </div>
+        <div className={`${styles.callout} ${styles.calloutWarn}`}>
+          <div className={styles.calloutLabel}>What it is not for</div>
+          <div className={styles.calloutText}>
+            Selection, promotion, performance rating, or any decision about a person that outlasts the conversation it
+            was written for. A fifteen-minute exercise scored against itself cannot carry that weight, and nothing in
+            it should be filed as though it can.
+          </div>
+        </div>
+      </div>
+    ),
+  });
+
+  items.push({
+    kind: "flow",
+    id: "limits-questions",
+    node: (
+      <div className={styles.card}>
+        <div className={styles.cardBody}>
+          <div className={`${styles.eyebrow} mono`}>Questions this report cannot answer</div>
+          <p className={styles.bodyTight} style={{ marginTop: "5px", marginBottom: "9px" }}>
+            Each of these is a reasonable thing to want to know and a thing this exercise has no way of seeing. They
+            are listed so that nobody has to infer them from the pages above.
+          </p>
+          <ul className={styles.bullets}>
+            {[
+              "Whether you are a good manager. Nothing here observes you managing anybody.",
+              "How you behave under real stakes. A number board with a clock is pressure of a kind, but not the kind where someone's job is involved.",
+              "Whether your team would recognise this description of you. Only they can answer that, and the discussion guide is the closest this report gets to asking.",
+              "Whether you will do any of it. Intention is the one thing a single sitting can capture, and it is the weakest predictor of the lot.",
+            ].map((line, i) => (
+              <li className={styles.bullet} key={i}>
+                <span className={`${styles.bulletMark} ${styles.bulletMarkWarn}`} />
+                <span className={styles.body}>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </div>
+    ),
+  });
+
+  // --- Closing ------------------------------------------------------------
+  items.push({ kind: "page", id: "disclaimer", bare: true, node: <ClosingPage which="disclaimer" toolName={TOOL_NAME} /> });
+  items.push({ kind: "page", id: "about", bare: true, node: <ClosingPage which="about" toolName={TOOL_NAME} /> });
+  items.push({ kind: "page", id: "thanks", bare: true, node: <ClosingPage which="thanks" toolName={TOOL_NAME} /> });
+
+  return (
+    <div className={styles.viewport}>
+      <ReportToolbar id={assessment.id} fullName={profile.full_name} completionDateIso={completionDate} />
+      <div className={styles.pages}>
+        <ReportPaginator
+          items={items}
+          headerTitle={TOOL_NAME}
+          footerNote={`${profile.full_name} · ${formattedDate} · © ${new Date().getFullYear()} Infopace Management Pvt. Ltd.`}
         />
       </div>
     </div>
   );
+}
+
+/* ===========================================================================
+   Presentational helpers
+   ========================================================================= */
+
+function SectionHead({ part, title, standfirst }: { part: string; title: string; standfirst: string }) {
+  return (
+    <div className={styles.sectionHead}>
+      <div className={`${styles.eyebrow} mono`}>{part}</div>
+      <h2 className={`${styles.sectionTitle} serif`}>{title}</h2>
+      <div className={styles.ruleAccent} />
+      <p className={styles.standfirst}>{standfirst}</p>
+    </div>
+  );
+}
+
+function TileBox({ fact }: { fact: Fact }) {
+  const toneClass = fact.tone === "accent" ? styles.tileAccent : fact.tone === "warn" ? styles.tileWarn : "";
+  return (
+    <div className={`${styles.tile} ${toneClass}`}>
+      <span className={`${styles.tileLabel} mono`}>{fact.label}</span>
+      <span className={`${styles.tileValue} mono`}>{fact.value}</span>
+      <span className={styles.tileNote}>{fact.note}</span>
+    </div>
+  );
+}
+
+const DIMENSION_SOURCE: Record<DimensionScore["key"], string> = {
+  "independent-execution": "Your Phase 1 finishing time, or the proportion of the board reached if it expired.",
+  "guidance-responsiveness": "The size of the gap between your two run times, scored around this exercise's own ten-per-cent band.",
+  "pace-consistency": "Scatter between consecutive find-to-find intervals, averaged across both runs. Lower scatter scores higher.",
+  "diagnostic-clarity": "Length of your written case justifications, withheld entirely where the text could not be read as your own reasoning.",
+  "reflective-capacity": "Length of your reflection responses, withheld entirely where the same text was reused across fields.",
+};
+
+function DimensionSource({ dim }: { dim: DimensionScore }) {
+  return (
+    <>
+      <span className={styles.kvKey}>{dim.label}</span>
+      <span className={styles.kvVal}>
+        {DIMENSION_SOURCE[dim.key]}
+        {dim.score === null && (
+          <span style={{ color: "#96590a" }}>
+            {" "}
+            Not available for this attempt{dim.insufficientReason ? ` — ${lowerFirst(dim.insufficientReason)}` : "."}
+          </span>
+        )}
+      </span>
+    </>
+  );
+}
+
+function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+
+function bandClass(band: DimensionScore["band"]): string {
+  if (band === "Strong") return styles.bandStrong;
+  if (band === "Moderate") return styles.bandModerate;
+  if (band === "Developing") return styles.bandDeveloping;
+  return styles.bandNone;
+}
+
+function choiceChipClass(choice: CaseChoice): string {
+  if (choice === "c") return styles.chipBlue;
+  if (choice === "s") return styles.chipGreen;
+  return styles.chipPurple;
+}
+
+function statusClass(status: "addressed" | "partial" | "not-addressed"): string {
+  if (status === "addressed") return styles.statusYes;
+  if (status === "partial") return styles.statusPartial;
+  return styles.statusNo;
+}
+
+const CASE_ANGLE: Record<number, string> = {
+  1: "New hire, no stated problem — an onboarding moment",
+  2: "Strong performer whose intensity is costing the team",
+  3: "Proven performer, afraid of the next step",
+  4: "Good employee, personal crisis outside work",
+  5: "Concrete conduct and quality problems",
+};
+
+function caseAngle(id: number): string {
+  return CASE_ANGLE[id] || "";
 }

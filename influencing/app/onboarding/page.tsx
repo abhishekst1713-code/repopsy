@@ -84,7 +84,7 @@ export default async function OnboardingPage() {
                   lineHeight: 1.5,
                 }}
               >
-                Please verify your details before taking My Selling Style. Your information is stored securely.
+                Please verify your details before taking Influencing Tactics. Your information is stored securely.
               </p>
 
               <OnboardingForm

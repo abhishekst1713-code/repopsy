@@ -296,15 +296,15 @@
 .suiteList {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-top: 2px;
+  gap: 8px;
+  margin-top: 8px;
   margin-bottom: 10px;
 }
 
 .suiteRow {
   display: flex;
   gap: 12px;
-  padding: 6.5px 10px;
+  padding: 10px 10px;
   border-radius: 6px;
   border-bottom: 1px solid var(--border, rgba(17, 68, 160, 0.14));
 }
@@ -365,49 +365,35 @@
   font-family: 'IBM Plex Mono', monospace;
 }
 
-/* Page 2 TOC Box: How to read this report */
-.suiteTocBox {
-  background: #f8fafc;
-  border: 1px solid var(--border, rgba(17, 68, 160, 0.14));
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin-top: auto;
-  margin-bottom: 6px;
-}
-
-.suiteTocTitle {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--b500, #1a56db);
-  margin-bottom: 6px;
-}
-
-.suiteTocList {
+/* ================= PAGE 3: TABLE OF CONTENTS ================= */
+.tocTable {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  flex: 1;
+  margin-top: 4px;
 }
 
-.suiteTocItem {
+.tocHeaderRow {
   display: flex;
-  align-items: baseline;
-  gap: 8px;
-  font-size: 10.5px;
-  color: #334155;
-  line-height: 1.4;
+  justify-content: space-between;
+  font-size: 8.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  padding-bottom: 6px;
+  border-bottom: 1.5px solid #1e293b;
 }
 
-.suiteTocPage {
-  font-size: 9.5px;
-  font-weight: 700;
-  color: var(--b700, #0f3460);
-  background: var(--b100, #dbeafe);
-  padding: 1px 5px;
-  border-radius: 3px;
-  flex-shrink: 0;
-  font-family: 'IBM Plex Mono', monospace;
+.tocRow {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  font-size: 10.5px;
+  color: #1e293b;
+  padding: 9px 0;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 /* ================= PAGE 3: RESULT & GAUGES ================= */

@@ -1,0 +1,664 @@
+/* ==========================================================================
+   Single-screen result dashboard — Leadership Style & Adaptability.
+
+   Same shape as the other tools in the suite: a compact title bar, a row of
+   KPI tiles, then a twelve-column grid of dense cards. Everything the manager
+   needs to read their profile sits in one view; the long-form interpretation
+   lives in the detailed report, which the title bar links to.
+
+   Infopace palette: blue primary, navy stage, white cards on a light-blue
+   surface. Red is reserved for development signals and never used as a
+   series colour.
+   ========================================================================== */
+
+.shell {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #f4f8ff;
+  color: #0d1f3c;
+}
+
+/* ---------- title bar ---------- */
+
+.titleBar {
+  flex-shrink: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 28px;
+  padding: 15px 24px 14px;
+  background: #ffffff;
+  border-bottom: 1px solid #d2e2fb;
+}
+
+.titleLeft {
+  min-width: 0;
+}
+
+.eyebrow {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+  color: #1a6fc4;
+  margin-bottom: 3px;
+}
+
+.title {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: #061228;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+.subtitle {
+  font-size: 13px;
+  color: #475569;
+  margin-top: 4px;
+  line-height: 1.4;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 9px;
+  align-items: center;
+}
+
+.subtitleDot {
+  color: #cbd5e1;
+}
+
+.titleActions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+/* ---------- grid ---------- */
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  align-content: start;
+  gap: 14px;
+  padding: 14px 24px 24px;
+}
+
+.kpiZone {
+  grid-column: span 12;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+}
+
+.profileZone {
+  grid-column: span 3;
+}
+
+.barsZone {
+  grid-column: span 5;
+}
+
+.heatZone {
+  grid-column: span 8;
+}
+
+.panelZone {
+  grid-column: span 4;
+}
+
+.radarZone {
+  grid-column: span 4;
+}
+
+.strengthZone {
+  grid-column: span 6;
+}
+
+.devZone {
+  grid-column: span 6;
+}
+
+/* ---------- kpi tiles ---------- */
+
+.kpiTile {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #dbe4f3;
+  border-radius: 12px;
+  padding: 13px 16px 14px;
+  box-shadow: 0 5px 16px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.kpiTile::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, #93c5fd, #1a56db 55%, #0d2b52);
+  opacity: 0.85;
+}
+
+.kpiLabel {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: #6181a8;
+}
+
+.kpiValue {
+  font-size: 21px;
+  font-weight: 700;
+  color: #061228;
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  overflow-wrap: break-word;
+}
+
+.kpiValueMono {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 20px;
+}
+
+.kpiNote {
+  font-size: 11.8px;
+  color: #6181a8;
+  line-height: 1.38;
+}
+
+/* ---------- cards ---------- */
+
+.card {
+  background: #ffffff;
+  border: 1px solid #dbe4f3;
+  border-radius: 14px;
+  padding: 15px 17px 14px;
+  box-shadow: 0 6px 18px rgba(15, 23, 42, 0.05);
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  height: 100%;
+}
+
+.cardTinted {
+  background: #f8fbff;
+}
+
+.cardEyebrow {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #1a6fc4;
+  margin-bottom: 4px;
+}
+
+.cardHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cardTitle {
+  font-size: 15px;
+  font-weight: 700;
+  color: #061228;
+  line-height: 1.25;
+  margin: 0;
+}
+
+.cardMeta {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: #94a3b8;
+  white-space: nowrap;
+}
+
+.cardFoot {
+  font-size: 11.2px;
+  color: #6181a8;
+  line-height: 1.45;
+  padding-top: 9px;
+  margin-top: auto;
+  border-top: 1px solid #e7effd;
+}
+
+.cardFoot strong {
+  color: #0f2b4a;
+  font-weight: 600;
+}
+
+/* ---------- profile card ---------- */
+
+.profileStyle {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #061228;
+  margin: 2px 0 2px;
+}
+
+.profileScore {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1a6fc4;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  padding: 3px 8px;
+  margin-bottom: 7px;
+}
+
+.profileDesc {
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: #334155;
+}
+
+.profileChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.profileChip {
+  font-size: 11.3px;
+  color: #0f2b4a;
+  background: #f1f6fd;
+  border: 1px solid #dbe4f3;
+  border-radius: 999px;
+  padding: 3px 9px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.profileChipVal {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #1a6fc4;
+}
+
+/* ---------- chart surfaces ---------- */
+
+.chartWrap {
+  position: relative;
+  width: 100%;
+  margin-top: 8px;
+}
+
+/* A chart that should sit in the middle of whatever height its card ends up */
+.centreBody {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.chartScroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+}
+
+.chartSvg {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.radarCap {
+  max-width: 310px;
+  margin: 0 auto;
+}
+
+/* An SVG sized by viewBox scales its type with its width, so a chart dropped
+   into a wide zone would render at poster size. These caps keep the labels at
+   the size they were drawn for. */
+.barsCap {
+  max-width: 640px;
+}
+
+.heatCap {
+  max-width: 790px;
+}
+
+.tooltip {
+  position: absolute;
+  z-index: 30;
+  transform: translate(-50%, -100%);
+  background: #0d2b52;
+  color: #ffffff;
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 12px;
+  line-height: 1.42;
+  box-shadow: 0 10px 26px rgba(6, 18, 40, 0.3);
+  pointer-events: none;
+  max-width: 240px;
+  min-width: 128px;
+}
+
+.tooltipTitle {
+  font-weight: 700;
+  color: #ffffff;
+  margin-bottom: 2px;
+}
+
+.tooltipVal {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #93c5fd;
+}
+
+.tooltipBody {
+  color: rgba(219, 234, 254, 0.88);
+  margin-top: 2px;
+}
+
+.tooltipArrow {
+  position: absolute;
+  bottom: -5px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  background: #0d2b52;
+  transform: translateX(-50%) rotate(45deg);
+  border-radius: 1px;
+}
+
+.hitRow {
+  cursor: pointer;
+  outline: none;
+}
+
+.heatCell {
+  cursor: pointer;
+  transition: opacity 0.12s ease;
+}
+
+.heatCell:hover,
+.heatCell:focus-visible {
+  opacity: 0.82;
+  outline: none;
+}
+
+.legendRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 7px;
+}
+
+.legendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.2px;
+  color: #6181a8;
+}
+
+.legendSwatch {
+  width: 12px;
+  height: 10px;
+  border-radius: 3px;
+  border: 1px solid #dbe4f3;
+}
+
+/* ---------- scenario panel ---------- */
+
+.scenarioTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: #1a6fc4;
+}
+
+.scenarioTitle {
+  font-size: 13.4px;
+  font-weight: 700;
+  color: #061228;
+  line-height: 1.35;
+  margin: 5px 0 6px;
+}
+
+.scenarioQuote {
+  font-size: 11.8px;
+  line-height: 1.45;
+  color: #475569;
+  font-style: italic;
+  border-left: 2px solid #bfdbfe;
+  padding-left: 8px;
+  margin-bottom: 8px;
+}
+
+.scenarioStmt {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  font-size: 11.8px;
+  line-height: 1.42;
+  color: #334155;
+  padding: 4px 0;
+  border-top: 1px solid #eef3fb;
+}
+
+.scenarioSwatch {
+  flex-shrink: 0;
+  width: 22px;
+  height: 17px;
+  border-radius: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  border: 1px solid #dbe4f3;
+}
+
+.scenarioScale {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 10.5px;
+  color: #94a3b8;
+}
+
+.scenarioTotals {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid #e7effd;
+}
+
+.scenarioTotal {
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 18px;
+  font-weight: 700;
+  color: #0d2b52;
+  line-height: 1.1;
+}
+
+.scenarioAside {
+  font-size: 11.5px;
+  color: #6181a8;
+  line-height: 1.4;
+  text-align: right;
+}
+
+/* ---------- strengths / development lists ---------- */
+
+.pillarHead {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.pillarBadge {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a6fc4;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.pillarBadgeDev {
+  background: #e8162b;
+}
+
+.pillarList {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.pillarItem {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.pillarDot {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+  background: #1a6fc4;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+
+.pillarDotDev {
+  background: #e8162b;
+}
+
+.pillarText {
+  min-width: 0;
+}
+
+.pillarTitle {
+  font-size: 12.6px;
+  font-weight: 600;
+  color: #0f2b4a;
+  line-height: 1.4;
+}
+
+.pillarEvidence {
+  font-size: 11.4px;
+  line-height: 1.45;
+  color: #6181a8;
+  margin-top: 2px;
+}
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 1320px) {
+  .profileZone,
+  .radarZone,
+  .barsZone,
+  .heatZone,
+  .panelZone,
+  .strengthZone,
+  .devZone {
+    grid-column: span 6;
+  }
+}
+
+@media (max-width: 1080px) {
+  .kpiZone {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .profileZone,
+  .barsZone,
+  .heatZone,
+  .panelZone,
+  .radarZone,
+  .strengthZone,
+  .devZone {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 820px) {
+  .titleBar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px 16px;
+  }
+
+  .grid {
+    padding: 12px 16px 20px;
+    gap: 12px;
+  }
+
+  .title {
+    font-size: 22px;
+  }
+}
+
+@media (max-width: 620px) {
+  .kpiZone {
+    grid-template-columns: 1fr;
+  }
+
+  .chartScroll .chartSvg {
+    min-width: 480px;
+  }
+}
+
+/* Hover tooltips are a pointer affordance; every value they carry is also
+   printed in the chart or in the panel beside it. */
+@media (hover: none) {
+  .tooltip {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .heatCell {
+    transition: none !important;
+  }
+}

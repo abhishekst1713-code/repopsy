@@ -1,0 +1,217 @@
+.page {
+  width: 794px;
+  height: 1123px;
+  background-color: #ffffff;
+  background: #ffffff;
+  box-shadow: 0 8px 40px rgba(15, 30, 60, 0.12);
+  box-sizing: border-box;
+  position: relative;
+  overflow: hidden;
+  page-break-after: always;
+  break-after: page;
+  display: flex;
+  flex-direction: column;
+  font-family: 'Inter', sans-serif;
+  color: #1e293b;
+}
+
+.closingWaveTopRight {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 320px;
+  height: 220px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.85;
+}
+
+.closingWaveInner {
+  position: absolute;
+  top: -120px;
+  right: -80px;
+  width: 760px;
+  height: 480px;
+}
+
+.suitePageInner {
+  padding: 34px 56px 20px;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  box-sizing: border-box;
+  justify-content: space-between;
+  position: relative;
+  z-index: 1;
+}
+
+.pageHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  flex-shrink: 0;
+}
+
+.pageHeaderTitle {
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--inkL, #64748b);
+  font-weight: 600;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.eyebrow {
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: #1a56db;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.pageHeading {
+  font-size: 28px;
+  font-weight: 700;
+  color: #061228;
+  margin-bottom: 6px;
+}
+
+.suiteList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+  margin-bottom: 10px;
+}
+
+.suiteRow {
+  display: flex;
+  gap: 12px;
+  padding: 6.5px 10px;
+  border-radius: 6px;
+  border-bottom: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+}
+
+.suiteRowCurrent {
+  background-color: #eff6ff;
+  border: 1px solid var(--b200, #bfdbfe);
+  border-bottom: 1px solid var(--b200, #bfdbfe);
+}
+
+.suiteBar {
+  width: 3.5px;
+  border-radius: 2px;
+  flex-shrink: 0;
+  align-self: stretch;
+}
+
+.suiteBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.suiteHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.suiteName {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--b900, #061228);
+}
+
+.suiteTag {
+  font-size: 8.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  background: #1a56db;
+  color: #ffffff;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+}
+
+.suiteDesc {
+  font-size: 11px;
+  color: #475569;
+  line-height: 1.45;
+  margin: 0;
+}
+
+.suiteMeta {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 2px;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+/* Page 2 TOC Box: How to read this report */
+.suiteTocBox {
+  background: #f8fafc;
+  border: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  border-radius: 8px;
+  padding: 10px 14px;
+  margin-top: auto;
+  margin-bottom: 6px;
+}
+
+.suiteTocTitle {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--b500, #1a56db);
+  margin-bottom: 6px;
+}
+
+.suiteTocList {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.suiteTocItem {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 10.5px;
+  color: #334155;
+  line-height: 1.4;
+}
+
+.suiteTocPage {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--b700, #0f3460);
+  background: var(--b100, #dbeafe);
+  padding: 1px 5px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  font-family: 'IBM Plex Mono', monospace;
+}
+
+.pageFooter {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--border, rgba(17, 68, 160, 0.14));
+  font-size: 10px;
+  color: var(--inkL, #64748b);
+  flex-shrink: 0;
+}
+
+.pageFooterNum {
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  font-size: 10px;
+}
